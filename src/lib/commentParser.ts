@@ -287,33 +287,3 @@ export function dedupeParticipants(list: Participant[]): Participant[] {
   }
   return out;
 }
-
-export function getDemoParticipants(): Participant[] {
-  const samples: Array<[string, string]> = [
-    ["burak.okey", "Kıraathaneden geldik, bilardo masasına kurulduk. Katıldım!"],
-    ["zeynep_games", "Arkadaşlarla 101 atmak için sabırsızlanıyoruz, bol şans!"],
-    ["emirhan.fps", "Beğendim, takip ettim, yorumumu da bıraktım. Haydi bakalım!"],
-    ["elif.kaya", "Game with Friends tayfasına selamlar, çekilişte yerimizi aldık."],
-    ["kerem.istaka", "8 topu cebe sokan bu çekilişi de kazanır!"],
-    ["selin_plays", "Tavla ve dama ekibi burada, herkese bol şans."],
-    ["mertcan.gg", "Çaylar bizden, anahtar sizden olsun! Katıldım."],
-    ["ayse.nur", "Uzun zamandır beklediğimiz oyun, şans bizden yana olsun."],
-    ["batuhan.tr", "Satrançta mat edemedim bari çekilişte güleyim."],
-    ["deniz_ak", "Takip + beğeni + yorum tamam. İyi şanslar herkese!"],
-    ["furkan.dev", "Kafede okey parası vermekten kurtulduk, katıldım!"],
-    ["ecem.v", "Ekipçe toplandık bu geceye hazırız, bol şanslar."],
-    ["yusuf.k", "İyi olan kazansın ama bana çıkarsa fena olmaz."],
-    ["berfin.m", "Bilardo güncellemesi çok güzel görünüyor, katıldım!"],
-    ["caner_34", "Sonunda etiket şartı olmayan tertemiz çekiliş, helal olsun."],
-    ["irem.oz", "Şansımı deniyorum, herkese bol şans arkadaşlar!"],
-    ["onur.tas", "Taşlar dizildi, ıstaka hazır, çekilişi bekliyoruz."],
-    ["tugce.s", "Hem takip ettim hem beğendim, hadi çık artık!"],
-  ];
-
-  return samples.map(([username, comment]) => ({
-    id: makeId(),
-    username,
-    comment,
-    source: "demo",
-  }));
-}

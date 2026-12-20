@@ -15,6 +15,25 @@ interface GraphCommentItem {
   timestamp?: string;
 }
 
+/**
+ * Reports whether official Meta Instagram Graph API credentials are configured.
+ * Meta's official API allows reading comments on your own Business/Creator media,
+ * but never exposes post liker lists or full follower lists.
+ */
+export async function GET() {
+  const configured = Boolean(
+    process.env.IG_ACCESS_TOKEN && process.env.IG_USER_ID
+  );
+  return NextResponse.json({
+    configured,
+    capabilities: {
+      comments: configured,
+      likesList: false,
+      followersList: false,
+    },
+  });
+}
+
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as { url?: string };
@@ -40,7 +59,7 @@ export async function POST(req: Request) {
           mode: "error",
           comments: [],
           message:
-            "Geçerli bir Instagram gönderi linki bulunamadı. Örnek: https://www.instagram.com/p/ABC123/",
+            "Geçerli bir Instagram linki bulunamadı. Örnek: https://www.instagram.com/p/ABC123/",
         },
         { status: 400 }
       );
@@ -49,9 +68,9 @@ export async function POST(req: Request) {
     const accessToken = process.env.IG_ACCESS_TOKEN;
     const igUserId = process.env.IG_USER_ID;
 
-    // Official Meta Instagram Graph API path (when Vercel env vars are configured)
     if (accessToken && igUserId) {
-      const mediaUrl = `https://graph.facebook.com/v21.0/${encodeURIComponent(
+      const apiBase = "https://graph.facebook.com/v22.0";
+      const mediaUrl = `${apiBase}/${encodeURIComponent(
         igUserId
       )}/media?fields=id,permalink,shortcode&limit=100&access_token=${encodeURIComponent(
         accessToken
@@ -68,8 +87,8 @@ export async function POST(req: Request) {
             postUrl: rawUrl,
             comments: [],
             message:
-              "Instagram Graph API'ye bağlanılamadı. Vercel'deki IG_ACCESS_TOKEN ve IG_USER_ID değerlerini kontrol edin.",
-            hint: errText.slice(0, 200),
+              "Instagram API bağlantısı başarısız. IG_ACCESS_TOKEN veya IG_USER_ID geçersiz olabilir.",
+            hint: errText.slice(0, 180),
           },
           { status: 502 }
         );
@@ -91,22 +110,22 @@ export async function POST(req: Request) {
             postUrl: rawUrl,
             comments: [],
             message:
-              "Bu gönderi bağlı Instagram Business/Creator hesabının son 100 gönderisi arasında bulunamadı.",
-            hint: "Yorumları 'Yapıştır' veya 'CSV / JSON Yükle' sekmesinden saniyeler içinde ekleyebilirsiniz.",
+              "Bu gönderi bağlı Instagram Business/Creator hesabının son 100 gönderisi içinde bulunamadı.",
+            hint: "Yorumları 'Yapıştır' veya 'Dosya Yükle' ile ekleyebilirsiniz.",
           },
           { status: 404 }
         );
       }
 
       const comments: Participant[] = [];
-      let nextUrl: string | null = `https://graph.facebook.com/v21.0/${encodeURIComponent(
+      let nextUrl: string | null = `${apiBase}/${encodeURIComponent(
         targetMedia.id
       )}/comments?fields=id,username,text,timestamp&limit=100&access_token=${encodeURIComponent(
         accessToken
       )}`;
 
       let pageGuard = 0;
-      while (nextUrl && pageGuard < 15) {
+      while (nextUrl && pageGuard < 20) {
         pageGuard++;
         const cRes = await fetch(nextUrl, { cache: "no-store" });
         if (!cRes.ok) break;
@@ -136,19 +155,19 @@ export async function POST(req: Request) {
         shortcode,
         postUrl: rawUrl,
         comments,
-        message: `${comments.length} yorum Instagram Graph API üzerinden başarıyla çekildi.`,
+        message: `${comments.length} yorum Instagram Graph API'den çekildi.`,
+        hint: "Meta API beğeni ve takip listesini vermediği için kazanan çıktığında bu iki şartı tek tıkla doğrulayın.",
       });
     }
 
-    // Honest response when no official API token is configured
     return NextResponse.json<FetchCommentsResponse>({
       ok: false,
       mode: "manual_required",
       shortcode,
       postUrl: rawUrl,
       comments: [],
-      message: `Gönderi (${shortcode}) tanımlandı. Instagram, girişsiz otomatik yorum çekmeyi engellediği için doğrudan çekim için Vercel ortam değişkenlerinde resmi Meta Graph API anahtarı (IG_ACCESS_TOKEN ve IG_USER_ID) gerekir.`,
-      hint: "API kurulumu beklemeden hemen çekiliş yapmak için yan sekmeden yorumları 'Yapıştır' veya 'CSV / JSON Yükle' ile ekleyebilir ya da 'Örnek Veri' ile çarkı deneyebilirsiniz.",
+      message: `Link tanımlandı (${shortcode}). Otomatik yorum çekmek için Vercel'de IG_ACCESS_TOKEN ve IG_USER_ID tanımlı olmalı.`,
+      hint: "Token yoksa aşağıdan 'Yapıştır' veya 'CSV / JSON' ile yorumları doğrudan ekleyin.",
     });
   } catch {
     return NextResponse.json<FetchCommentsResponse>(
@@ -156,7 +175,7 @@ export async function POST(req: Request) {
         ok: false,
         mode: "error",
         comments: [],
-        message: "Sunucu isteği işlenirken beklenmeyen bir hata oluştu.",
+        message: "Sunucu isteği işlenirken hata oluştu.",
       },
       { status: 500 }
     );

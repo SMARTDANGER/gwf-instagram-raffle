@@ -117,16 +117,7 @@ export function RaffleWheel({
 
       // Slices
       const count = participants.length;
-      const displayItems =
-        count > 0
-          ? participants
-          : Array.from({ length: 8 }, (_, idx) => ({
-              id: `placeholder-${idx}`,
-              username: idx % 2 === 0 ? "Yorum Ekle" : "Bol Şans",
-              comment: "",
-            }));
-
-      const sliceCount = displayItems.length;
+      const sliceCount = count > 0 ? count : 8;
       const arc = (Math.PI * 2) / sliceCount;
 
       ctx.save();
@@ -142,12 +133,15 @@ export function RaffleWheel({
         ctx.arc(0, 0, sliceR, start, end);
         ctx.closePath();
 
-        // Pick palette color avoiding adjacent collision on last slice
-        let colorIdx = i % SLICE_PALETTE.length;
-        if (i === sliceCount - 1 && sliceCount > 1 && colorIdx === 0) {
-          colorIdx = 3;
+        if (count > 0) {
+          let colorIdx = i % SLICE_PALETTE.length;
+          if (i === sliceCount - 1 && sliceCount > 1 && colorIdx === 0) {
+            colorIdx = 3;
+          }
+          ctx.fillStyle = SLICE_PALETTE[colorIdx];
+        } else {
+          ctx.fillStyle = i % 2 === 0 ? "#0D3F1D" : "#152536";
         }
-        ctx.fillStyle = SLICE_PALETTE[colorIdx];
         ctx.fill();
 
         // Subtle slice divider
@@ -155,8 +149,8 @@ export function RaffleWheel({
         ctx.strokeStyle = "rgba(10, 14, 20, 0.55)";
         ctx.stroke();
 
-        // Label inside slice
-        if (sliceCount <= 72) {
+        // Label inside slice (only for real participants)
+        if (count > 0 && sliceCount <= 72) {
           const mid = start + arc / 2;
           ctx.save();
           ctx.rotate(mid);
@@ -165,9 +159,9 @@ export function RaffleWheel({
 
           const maxFont = sliceCount <= 10 ? 16 : sliceCount <= 20 ? 14 : sliceCount <= 36 ? 11.5 : 9;
           ctx.font = `700 ${maxFont}px "Plus Jakarta Sans", sans-serif`;
-          ctx.fillStyle = count > 0 ? "#FFF9F0" : "rgba(255,255,255,0.52)";
+          ctx.fillStyle = "#FFF9F0";
 
-          const rawName = displayItems[i].username;
+          const rawName = participants[i].username;
           const label =
             rawName.length > (sliceCount > 24 ? 12 : 16)
               ? `${rawName.slice(0, sliceCount > 24 ? 11 : 15)}…`
@@ -358,7 +352,7 @@ export function RaffleWheel({
       >
         <span>{isSpinning ? "•••" : "ÇEVİR"}</span>
         <span className="wheel-center-sub">
-          {participants.length > 0 ? `${participants.length} KİŞİ` : "HAZIR"}
+          {participants.length > 0 ? `${participants.length} KİŞİ` : "0 KİŞİ"}
         </span>
       </button>
     </div>

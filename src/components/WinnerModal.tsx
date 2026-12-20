@@ -17,6 +17,7 @@ interface WinnerModalProps {
   winner: Participant;
   drawType: "asıl" | "yedek";
   prize: string;
+  postUrl?: string;
   onConfirm: (type: "asıl" | "yedek", liked: boolean, followed: boolean) => void;
   onRejectAndRespin: (liked: boolean, followed: boolean) => void;
   onClose: () => void;
@@ -26,6 +27,7 @@ export function WinnerModal({
   winner,
   drawType,
   prize,
+  postUrl,
   onConfirm,
   onRejectAndRespin,
   onClose,
@@ -40,7 +42,12 @@ export function WinnerModal({
   const allVerified = liked && followed;
 
   return (
-    <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="winner-modal-title">
+    <div
+      className="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="winner-modal-title"
+    >
       <div className="modal-card">
         <button
           type="button"
@@ -56,25 +63,19 @@ export function WinnerModal({
             <Trophy size={28} />
           </div>
           <span className="winner-label">
-            {drawType === "asıl" ? "Kazanan Belirlendi" : "Yedek Kazanan Belirlendi"}
+            {drawType === "asıl" ? "Kazanan" : "Yedek Kazanan"}
           </span>
           <h2 id="winner-modal-title" className="winner-username">
             @{winner.username}
           </h2>
-          {prize && (
-            <span className="stage-prize" style={{ marginTop: 4 }}>
-              {prize}
-            </span>
-          )}
+          {prize && <span className="stage-prize">{prize}</span>}
         </div>
 
-        <div className="winner-comment-box">
-          “{winner.comment}”
-        </div>
+        <div className="winner-comment-box">“{winner.comment}”</div>
 
         <div className="verify-box">
           <div className="verify-title">
-            Çekiliş Şartları (Etiket Yok)
+            Şart Kontrolü (Beğeni &amp; Takip manuel onaylanır)
           </div>
 
           <div className="verify-item verify-item--checked verify-item--auto">
@@ -95,7 +96,7 @@ export function WinnerModal({
               Gönderiyi Beğendi
             </span>
             <span className="verify-status">
-              {liked ? "ONAYLANDI ✓" : "KONTROL ET"}
+              {liked ? "ONAYLANDI ✓" : "ONAYLA"}
             </span>
           </button>
 
@@ -109,21 +110,44 @@ export function WinnerModal({
               Hesabı Takip Ediyor
             </span>
             <span className="verify-status">
-              {followed ? "ONAYLANDI ✓" : "KONTROL ET"}
+              {followed ? "ONAYLANDI ✓" : "ONAYLA"}
             </span>
           </button>
         </div>
 
         <div className="modal-actions">
-          <a
-            href={profileUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn--secondary modal-actions__full"
-          >
-            <ExternalLink size={16} />
-            Instagram Profilini Aç (@{winner.username})
-          </a>
+          {postUrl ? (
+            <>
+              <a
+                href={postUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn--secondary"
+              >
+                <ExternalLink size={15} />
+                Gönderiyi Aç
+              </a>
+              <a
+                href={profileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn--secondary"
+              >
+                <ExternalLink size={15} />
+                Profili Aç
+              </a>
+            </>
+          ) : (
+            <a
+              href={profileUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn--secondary modal-actions__full"
+            >
+              <ExternalLink size={16} />
+              Profili Aç (@{winner.username})
+            </a>
+          )}
 
           <button
             type="button"
@@ -140,9 +164,7 @@ export function WinnerModal({
             onClick={() => onConfirm(drawType, liked, followed)}
           >
             <CheckCircle2 size={16} />
-            {allVerified
-              ? `${drawType === "asıl" ? "Kazananı" : "Yedeği"} Onayla`
-              : "Yine de Onayla"}
+            {allVerified ? "Onayla" : "Yine de Onayla"}
           </button>
         </div>
       </div>

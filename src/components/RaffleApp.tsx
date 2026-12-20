@@ -1,29 +1,21 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
   ClipboardPaste,
   Copy,
   Download,
-  ExternalLink,
   FileSpreadsheet,
   Film,
-  Gift,
-  Heart,
-  Info,
   Link2,
-  MessageSquare,
   Minimize2,
   Play,
   RotateCcw,
-  Search,
-  Sparkles,
   Trash2,
   Trophy,
   Upload,
-  UserCheck,
   Users,
   Volume2,
   VolumeX,
@@ -35,7 +27,6 @@ import { ConfettiCanvas } from "@/components/ConfettiCanvas";
 import { WinnerModal } from "@/components/WinnerModal";
 import {
   dedupeParticipants,
-  getDemoParticipants,
   makeId,
   parseCsvComments,
   parseJsonComments,
@@ -45,7 +36,6 @@ import { playRejectSound, playWinSound } from "@/lib/sound";
 import type {
   FetchCommentsResponse,
   Participant,
-  RaffleSettings,
   WinnerRecord,
 } from "@/types/raffle";
 import packageJson from "../../package.json";
@@ -58,41 +48,41 @@ interface NoticeState {
   hint?: string;
 }
 
+interface ApiStatus {
+  configured: boolean;
+  checked: boolean;
+}
+
 const STEAM_URL =
   "https://store.steampowered.com/app/2956640/Game_with_Friends/?l=turkish";
 
 export function RaffleApp() {
-  const [settings, setSettings] = useState<RaffleSettings>({
-    title: "Game with Friends Çekilişi",
-    prize: "Steam Oyun Anahtarı",
-    dedupeByUser: true,
-    spinDurationMs: 5500,
-    soundEnabled: true,
-    removeWinnerFromPool: true,
-    hostHandle: "gamewithfriends",
-  });
+  const [title, setTitle] = useState("Game with Friends Çekilişi");
+  const [prize, setPrize] = useState("Steam Oyun Anahtarı");
+  const [dedupeByUser, setDedupeByUser] = useState(true);
+  const [removeWinnerFromPool, setRemoveWinnerFromPool] = useState(true);
+  const [spinDurationMs, setSpinDurationMs] = useState(5000);
+  const [soundEnabled, setSoundEnabled] = useState(true);
 
-  const [participants, setParticipants] = useState<Participant[]>(() =>
-    getDemoParticipants()
-  );
+  const [participants, setParticipants] = useState<Participant[]>([]);
   const [winners, setWinners] = useState<WinnerRecord[]>([]);
   const [recordingMode, setRecordingMode] = useState(false);
 
   const [importTab, setImportTab] = useState<ImportTab>("link");
   const [igUrl, setIgUrl] = useState("");
+  const [activePostUrl, setActivePostUrl] = useState("");
   const [pasteText, setPasteText] = useState("");
   const [isFetching, setIsFetching] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [notice, setNotice] = useState<NoticeState | null>({
-    type: "info",
-    message: "Test ve ekran kaydı için 18 örnek oyuncu yorumu yüklendi.",
-    hint: "Kendi çekiliş yorumlarınızı Link, Yapıştır veya Dosya sekmesinden yükleyebilirsiniz.",
+  const [notice, setNotice] = useState<NoticeState | null>(null);
+  const [apiStatus, setApiStatus] = useState<ApiStatus>({
+    configured: false,
+    checked: false,
   });
 
-  const [searchQuery, setSearchQuery] = useState("");
   const [drawType, setDrawType] = useState<"asıl" | "yedek">("asıl");
   const [isSpinning, setIsSpinning] = useState(false);
-  const [activeTicker, setActiveTicker] = useState<string>("");
+  const [activeTicker, setActiveTicker] = useState("");
   const [spinTrigger, setSpinTrigger] = useState(0);
 
   const [pendingWinner, setPendingWinner] = useState<Participant | null>(null);
@@ -101,50 +91,52 @@ export function RaffleApp() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Active pool after deduplication
-  const pool = useMemo(() => {
-    return settings.dedupeByUser
-      ? dedupeParticipants(participants)
-      : participants;
-  }, [participants, settings.dedupeByUser]);
+  useEffect(() => {
+    fetch("/api/fetch-comments", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { configured?: boolean } | null) => {
+        setApiStatus({
+          configured: Boolean(data?.configured),
+          checked: true,
+        });
+      })
+      .catch(() => {
+        setApiStatus({ configured: false, checked: true });
+      });
+  }, []);
 
-  const filteredList = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return pool;
-    return pool.filter(
-      (p) =>
-        p.username.toLowerCase().includes(q) ||
-        p.comment.toLowerCase().includes(q)
-    );
-  }, [pool, searchQuery]);
+  const pool = useMemo(() => {
+    return dedupeByUser ? dedupeParticipants(participants) : participants;
+  }, [participants, dedupeByUser]);
 
   const handleFetchFromLink = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!igUrl.trim()) {
+    const cleanedUrl = igUrl.trim();
+    if (!cleanedUrl) {
       setNotice({
         type: "error",
-        message: "Lütfen önce Instagram gönderi veya Reels linkini yapıştırın.",
+        message: "Instagram gönderi veya Reels linki girin.",
       });
       return;
     }
 
+    setActivePostUrl(cleanedUrl);
     setIsFetching(true);
     setNotice(null);
+
     try {
       const res = await fetch("/api/fetch-comments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: igUrl }),
+        body: JSON.stringify({ url: cleanedUrl }),
       });
+
       const contentType = res.headers.get("content-type") || "";
       if (!contentType.includes("application/json")) {
         setNotice({
           type: "warn",
-          message:
-            "Doğrudan link servisi şu an yanıt vermiyor (status " +
-            res.status +
-            ").",
-          hint: "Yorumları 'Yapıştır' veya 'CSV / JSON' sekmesinden hemen yükleyebilirsiniz.",
+          message: `API yanıt vermedi (${res.status}).`,
+          hint: "Yorumları 'Yapıştır' veya 'Dosya' ile ekleyebilirsiniz.",
         });
         return;
       }
@@ -157,6 +149,7 @@ export function RaffleApp() {
         setNotice({
           type: "success",
           message: data.message,
+          hint: data.hint,
         });
       } else if (data.mode === "manual_required") {
         setNotice({
@@ -186,8 +179,8 @@ export function RaffleApp() {
     if (parsed.length === 0) {
       setNotice({
         type: "error",
-        message: "Geçerli bir yorum veya @kullanıcıadı bulunamadı.",
-        hint: "Her satıra '@kullanici yorum' veya 'kullanici: yorum' yazarak yapıştırabilirsiniz.",
+        message: "Geçerli kullanıcı / yorum bulunamadı.",
+        hint: "Her satıra @kullanici yorum yazabilirsiniz.",
       });
       return;
     }
@@ -201,8 +194,8 @@ export function RaffleApp() {
     setPasteText("");
     setNotice({
       type: "success",
-      message: `${parsed.length} yorum havuza ${
-        mode === "replace" ? "yüklendi" : "eklendi"
+      message: `${parsed.length} kişi havuza ${
+        mode === "replace" ? "eklendi" : "dahil edildi"
       }.`,
     });
   };
@@ -211,19 +204,17 @@ export function RaffleApp() {
     try {
       const text = await file.text();
       const lower = file.name.toLowerCase();
-      let parsed: Participant[] = [];
-
-      if (lower.endsWith(".json") || text.trim().startsWith("[") || text.trim().startsWith("{")) {
-        parsed = parseJsonComments(text);
-      } else {
-        parsed = parseCsvComments(text);
-      }
+      const parsed =
+        lower.endsWith(".json") ||
+        text.trim().startsWith("[") ||
+        text.trim().startsWith("{")
+          ? parseJsonComments(text)
+          : parseCsvComments(text);
 
       if (parsed.length === 0) {
         setNotice({
           type: "error",
-          message: "Dosyada uygun kullanıcı adı / yorum sütunu bulunamadı.",
-          hint: "CSV için 'username,comment' başlıklarını veya JSON dizisini kullanın.",
+          message: "Dosyada geçerli yorum satırı bulunamadı.",
         });
         return;
       }
@@ -232,24 +223,14 @@ export function RaffleApp() {
       setWinners([]);
       setNotice({
         type: "success",
-        message: `${file.name} dosyasından ${parsed.length} yorum yüklendi.`,
+        message: `${parsed.length} yorum yüklendi (${file.name}).`,
       });
     } catch {
       setNotice({
         type: "error",
-        message: "Dosya okunamadı. Lütfen geçerli bir CSV veya JSON dosyası seçin.",
+        message: "Dosya okunamadı. CSV veya JSON seçin.",
       });
     }
-  };
-
-  const handleLoadDemo = () => {
-    const demo = getDemoParticipants();
-    setParticipants(demo);
-    setWinners([]);
-    setNotice({
-      type: "info",
-      message: `${demo.length} örnek Game with Friends yorumu yüklendi.`,
-    });
   };
 
   const handleRemoveParticipant = (id: string) => {
@@ -261,10 +242,7 @@ export function RaffleApp() {
     setWinners([]);
     setPendingWinner(null);
     setActiveTicker("");
-    setNotice({
-      type: "info",
-      message: "Katılımcı listesi temizlendi.",
-    });
+    setNotice(null);
   };
 
   const triggerSpin = (type: "asıl" | "yedek") => {
@@ -279,10 +257,8 @@ export function RaffleApp() {
     setIsSpinning(false);
     setPendingWinner(winner);
     setConfettiActive(true);
-    if (settings.soundEnabled) {
-      playWinSound();
-    }
-    window.setTimeout(() => setConfettiActive(false), 3800);
+    if (soundEnabled) playWinSound();
+    window.setTimeout(() => setConfettiActive(false), 3600);
   };
 
   const handleConfirmWinner = (
@@ -292,26 +268,26 @@ export function RaffleApp() {
   ) => {
     if (!pendingWinner) return;
 
-    const record: WinnerRecord = {
-      id: makeId(),
-      participant: pendingWinner,
-      type,
-      drawnAt: new Date().toLocaleTimeString("tr-TR", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-      }),
-      likedVerified: liked,
-      followVerified: followed,
-    };
+    setWinners((prev) => [
+      {
+        id: makeId(),
+        participant: pendingWinner,
+        type,
+        drawnAt: new Date().toLocaleTimeString("tr-TR", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+        likedVerified: liked,
+        followVerified: followed,
+      },
+      ...prev,
+    ]);
 
-    setWinners((prev) => [record, ...prev]);
-
-    if (settings.removeWinnerFromPool) {
-      const winnerUser = pendingWinner.username.toLowerCase();
+    if (removeWinnerFromPool) {
+      const targetUser = pendingWinner.username.toLowerCase();
       setParticipants((prev) =>
-        settings.dedupeByUser
-          ? prev.filter((p) => p.username.toLowerCase() !== winnerUser)
+        dedupeByUser
+          ? prev.filter((p) => p.username.toLowerCase() !== targetUser)
           : prev.filter((p) => p.id !== pendingWinner.id)
       );
     }
@@ -321,43 +297,39 @@ export function RaffleApp() {
 
   const handleRejectAndRespin = (liked: boolean, followed: boolean) => {
     if (!pendingWinner) return;
-    if (settings.soundEnabled) {
-      playRejectSound();
-    }
+    if (soundEnabled) playRejectSound();
 
-    const reasonParts: string[] = [];
-    if (!liked) reasonParts.push("Beğeni yok");
-    if (!followed) reasonParts.push("Takip yok");
+    const missing: string[] = [];
+    if (!liked) missing.push("Beğeni yok");
+    if (!followed) missing.push("Takip yok");
 
-    const record: WinnerRecord = {
-      id: makeId(),
-      participant: pendingWinner,
-      type: drawType,
-      drawnAt: new Date().toLocaleTimeString("tr-TR", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-      }),
-      likedVerified: liked,
-      followVerified: followed,
-      rejected: true,
-      rejectionReason: reasonParts.join(", ") || "Şart eksik",
-    };
+    setWinners((prev) => [
+      {
+        id: makeId(),
+        participant: pendingWinner,
+        type: drawType,
+        drawnAt: new Date().toLocaleTimeString("tr-TR", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+        likedVerified: liked,
+        followVerified: followed,
+        rejected: true,
+        rejectionReason: missing.join(", ") || "Şart eksik",
+      },
+      ...prev,
+    ]);
 
-    setWinners((prev) => [record, ...prev]);
-
-    // Remove disqualified winner from pool so we don't spin onto them again
-    const winnerUser = pendingWinner.username.toLowerCase();
+    const targetUser = pendingWinner.username.toLowerCase();
     setParticipants((prev) =>
-      settings.dedupeByUser
-        ? prev.filter((p) => p.username.toLowerCase() !== winnerUser)
+      dedupeByUser
+        ? prev.filter((p) => p.username.toLowerCase() !== targetUser)
         : prev.filter((p) => p.id !== pendingWinner.id)
     );
 
     setPendingWinner(null);
     setConfettiActive(false);
 
-    // Wait a tiny beat for modal close before spinning again
     window.setTimeout(() => {
       setSpinTrigger((n) => n + 1);
     }, 260);
@@ -367,16 +339,15 @@ export function RaffleApp() {
     const valid = winners.filter((w) => !w.rejected);
     if (valid.length === 0) return;
     const text = [
-      `🎉 ${settings.title} (${settings.prize})`,
+      `${title}${prize ? ` — ${prize}` : ""}`,
       ...valid.map(
         (w, i) =>
-          `${i + 1}. [${w.type.toUpperCase()}] @${w.participant.username} — "${w.participant.comment}"`
+          `${i + 1}. [${w.type.toUpperCase()}] @${w.participant.username}`
       ),
     ].join("\n");
-
     await navigator.clipboard.writeText(text);
     setCopiedSummary(true);
-    window.setTimeout(() => setCopiedSummary(false), 2000);
+    window.setTimeout(() => setCopiedSummary(false), 1800);
   };
 
   const handleExportCsv = () => {
@@ -412,34 +383,23 @@ export function RaffleApp() {
       <ConfettiCanvas active={confettiActive} />
 
       <div className="app-content">
-        {/* Top Bar */}
+        {/* Clean Top Bar */}
         <header className="topbar">
           <div className="topbar__brand">
             <GameLogo compact />
-            <div className="topbar__meta">
-              <p className="topbar__title">Instagram Çekiliş Çarkı</p>
-              <span className="topbar__subtitle">
-                <Users size={13} />
-                {pool.length} geçerli katılımcı
-              </span>
-            </div>
+            <span className="topbar__divider" aria-hidden="true" />
+            <span className="topbar__title">Çekiliş Çarkı</span>
           </div>
 
           <div className="topbar__actions">
             <button
               type="button"
               className="btn btn--secondary btn--icon"
-              onClick={() =>
-                setSettings((s) => ({ ...s, soundEnabled: !s.soundEnabled }))
-              }
-              title={settings.soundEnabled ? "Sesi Kapat" : "Sesi Aç"}
-              aria-label={settings.soundEnabled ? "Sesi Kapat" : "Sesi Aç"}
+              onClick={() => setSoundEnabled((v) => !v)}
+              title={soundEnabled ? "Sesi Kapat" : "Sesi Aç"}
+              aria-label={soundEnabled ? "Sesi Kapat" : "Sesi Aç"}
             >
-              {settings.soundEnabled ? (
-                <Volume2 size={18} />
-              ) : (
-                <VolumeX size={18} />
-              )}
+              {soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
             </button>
 
             <button
@@ -452,7 +412,7 @@ export function RaffleApp() {
               {recordingMode ? (
                 <>
                   <Minimize2 size={16} />
-                  Kayıt Modundan Çık
+                  Kayıttan Çık
                 </>
               ) : (
                 <>
@@ -464,27 +424,17 @@ export function RaffleApp() {
           </div>
         </header>
 
-        {/* Main Workspace */}
+        {/* Simple 2-column layout: Step 1 (Input) -> Step 2 (Wheel) */}
         <main className="workspace-grid">
-          {/* Sidebar Controls */}
-          <aside className="sidebar" aria-label="Çekiliş ayarları ve yorum aktarımı">
-            {/* Import Panel */}
+          <aside className="sidebar" aria-label="Adım 1: Yorumları yükle">
             <section className="panel panel-section">
-              <div className="section-header">
-                <h2 className="section-title">
-                  <MessageSquare size={17} color="#ff943d" />
-                  Yorumları Getir
-                </h2>
-                <button
-                  type="button"
-                  className="btn btn--secondary btn--sm"
-                  onClick={handleLoadDemo}
-                >
-                  <Sparkles size={13} />
-                  Örnek Veri
-                </button>
+              <div className="step-head">
+                <span className="step-num">1</span>
+                <h2 className="section-title">Yorumları Yükle</h2>
+                <span className="count-tag">{pool.length} kişi</span>
               </div>
 
+              {/* Compact 3-tab source switcher */}
               <div className="tabs" role="tablist">
                 <button
                   type="button"
@@ -529,60 +479,70 @@ export function RaffleApp() {
                   }}
                 >
                   <FileSpreadsheet size={14} />
-                  CSV / JSON
+                  Dosya
                 </button>
               </div>
 
               {importTab === "link" && (
                 <form onSubmit={handleFetchFromLink}>
-                  <div className="field">
-                    <label className="label" htmlFor="ig-url-input">
-                      Instagram Gönderi / Reels Linki
-                    </label>
-                    <div className="input-with-btn">
-                      <input
-                        id="ig-url-input"
-                        type="url"
-                        className="input"
-                        placeholder="https://www.instagram.com/p/..."
-                        value={igUrl}
-                        onChange={(e) => setIgUrl(e.target.value)}
-                      />
-                      <button
-                        type="submit"
-                        className="btn btn--primary btn--sm"
-                        disabled={isFetching}
-                      >
-                        {isFetching ? "Çekiliyor…" : "Çek"}
-                      </button>
-                    </div>
+                  <div className="input-with-btn">
+                    <input
+                      id="ig-url-input"
+                      type="url"
+                      className="input"
+                      placeholder="https://www.instagram.com/p/..."
+                      value={igUrl}
+                      onChange={(e) => setIgUrl(e.target.value)}
+                    />
+                    <button
+                      type="submit"
+                      className="btn btn--primary btn--sm"
+                      disabled={isFetching}
+                    >
+                      {isFetching ? "..." : "Çek"}
+                    </button>
                   </div>
-                  <div className="notice notice--info">
-                    <Info size={15} />
-                    <span>
-                      Vercel’de <code>IG_ACCESS_TOKEN</code> ve{" "}
-                      <code>IG_USER_ID</code> tanımlıysa yorumları resmi Meta
-                      Graph API üzerinden otomatik çeker.
-                    </span>
+
+                  {/* Honest Instagram API capability checklist */}
+                  <div className="api-caps">
+                    <div className="api-cap">
+                      <span>Yorumlar</span>
+                      <span
+                        className={`api-pill ${
+                          apiStatus.configured
+                            ? "api-pill--ok"
+                            : "api-pill--off"
+                        }`}
+                      >
+                        {!apiStatus.checked
+                          ? "..."
+                          : apiStatus.configured
+                          ? "API Bağlı"
+                          : "Token Yok"}
+                      </span>
+                    </div>
+                    <div className="api-cap">
+                      <span>Beğeni listesi</span>
+                      <span className="api-pill api-pill--manual">Manuel</span>
+                    </div>
+                    <div className="api-cap">
+                      <span>Takip listesi</span>
+                      <span className="api-pill api-pill--manual">Manuel</span>
+                    </div>
                   </div>
                 </form>
               )}
 
               {importTab === "paste" && (
                 <div>
-                  <div className="field">
-                    <label className="label" htmlFor="paste-textarea">
-                      Yorumları Yapıştır
-                    </label>
-                    <textarea
-                      id="paste-textarea"
-                      className="textarea"
-                      placeholder={"@burak.okey katıldım, bol şans!\n@zeynep_games 101 için hazırız\nahmet: takip ve beğeni tamam"}
-                      value={pasteText}
-                      onChange={(e) => setPasteText(e.target.value)}
-                    />
-                  </div>
-                  <div className="field-row">
+                  <textarea
+                    id="paste-textarea"
+                    className="textarea"
+                    placeholder={"@kullanici yorum metni\n@diger_kisi katıldım"}
+                    value={pasteText}
+                    onChange={(e) => setPasteText(e.target.value)}
+                  />
+                  <div className="field-row" style={{ marginTop: 10 }}>
                     <button
                       type="button"
                       className="btn btn--secondary btn--sm"
@@ -595,7 +555,7 @@ export function RaffleApp() {
                       className="btn btn--felt btn--sm"
                       onClick={() => handleImportPaste("replace")}
                     >
-                      Listeyi Güncelle
+                      Listeyi Değiştir
                     </button>
                   </div>
                 </div>
@@ -629,12 +589,10 @@ export function RaffleApp() {
                       if (f) handleFile(f);
                     }}
                   >
-                    <Upload size={22} color="#ff943d" />
-                    <span className="dropzone__title">
-                      CSV veya JSON dosyasını bırakın ya da seçin
-                    </span>
+                    <Upload size={20} color="#ff943d" />
+                    <span className="dropzone__title">CSV veya JSON seç</span>
                     <span className="dropzone__sub">
-                      ExportComments, IGExport veya özel JSON desteklenir
+                      username, comment sütunları okunur
                     </span>
                   </div>
                 </div>
@@ -655,85 +613,51 @@ export function RaffleApp() {
                   </div>
                 </div>
               )}
-            </section>
 
-            {/* Raffle Settings */}
-            <section className="panel panel-section">
-              <div className="section-header">
-                <h2 className="section-title">
-                  <Gift size={17} color="#e4b457" />
-                  Çekiliş Ayarları
-                </h2>
-              </div>
-
-              <div className="field">
-                <label className="label" htmlFor="raffle-title-input">
-                  Çekiliş Başlığı
-                </label>
-                <input
-                  id="raffle-title-input"
-                  type="text"
-                  className="input"
-                  value={settings.title}
-                  onChange={(e) =>
-                    setSettings((s) => ({ ...s, title: e.target.value }))
-                  }
-                />
-              </div>
-
-              <div className="field-row">
-                <div className="field">
-                  <label className="label" htmlFor="raffle-prize-input">
-                    Ödül
-                  </label>
-                  <input
-                    id="raffle-prize-input"
-                    type="text"
-                    className="input"
-                    value={settings.prize}
-                    onChange={(e) =>
-                      setSettings((s) => ({ ...s, prize: e.target.value }))
-                    }
-                  />
+              {/* Compact settings */}
+              <div className="compact-settings">
+                <div className="field-row">
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="label" htmlFor="raffle-prize-input">
+                      Ödül
+                    </label>
+                    <input
+                      id="raffle-prize-input"
+                      type="text"
+                      className="input"
+                      value={prize}
+                      onChange={(e) => setPrize(e.target.value)}
+                    />
+                  </div>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label className="label" htmlFor="spin-duration-select">
+                      Süre
+                    </label>
+                    <select
+                      id="spin-duration-select"
+                      className="select"
+                      value={spinDurationMs}
+                      onChange={(e) =>
+                        setSpinDurationMs(Number(e.target.value))
+                      }
+                    >
+                      <option value={3500}>3.5 sn</option>
+                      <option value={5000}>5 sn</option>
+                      <option value={8000}>8 sn</option>
+                    </select>
+                  </div>
                 </div>
-                <div className="field">
-                  <label className="label" htmlFor="spin-duration-select">
-                    Dönüş Süresi
-                  </label>
-                  <select
-                    id="spin-duration-select"
-                    className="select"
-                    value={settings.spinDurationMs}
-                    onChange={(e) =>
-                      setSettings((s) => ({
-                        ...s,
-                        spinDurationMs: Number(e.target.value),
-                      }))
-                    }
-                  >
-                    <option value={3500}>Hızlı (3.5 sn)</option>
-                    <option value={5500}>Klasik (5.5 sn)</option>
-                    <option value={8000}>Heyecanlı (8 sn)</option>
-                  </select>
-                </div>
-              </div>
 
-              <div style={{ marginTop: 6 }}>
                 <div className="toggle-row">
-                  <span>Kişi başı tek hak (tekilleştir)</span>
+                  <span>Kişi başı tek hak</span>
                   <button
                     type="button"
                     role="switch"
-                    aria-checked={settings.dedupeByUser}
+                    aria-checked={dedupeByUser}
                     className={`toggle-switch ${
-                      settings.dedupeByUser ? "toggle-switch--on" : ""
+                      dedupeByUser ? "toggle-switch--on" : ""
                     }`}
-                    onClick={() =>
-                      setSettings((s) => ({
-                        ...s,
-                        dedupeByUser: !s.dedupeByUser,
-                      }))
-                    }
+                    onClick={() => setDedupeByUser((v) => !v)}
                   />
                 </div>
                 <div className="toggle-row">
@@ -741,30 +665,24 @@ export function RaffleApp() {
                   <button
                     type="button"
                     role="switch"
-                    aria-checked={settings.removeWinnerFromPool}
+                    aria-checked={removeWinnerFromPool}
                     className={`toggle-switch ${
-                      settings.removeWinnerFromPool ? "toggle-switch--on" : ""
+                      removeWinnerFromPool ? "toggle-switch--on" : ""
                     }`}
-                    onClick={() =>
-                      setSettings((s) => ({
-                        ...s,
-                        removeWinnerFromPool: !s.removeWinnerFromPool,
-                      }))
-                    }
+                    onClick={() => setRemoveWinnerFromPool((v) => !v)}
                   />
                 </div>
               </div>
             </section>
 
-            {/* Participants List */}
-            <section className="panel panel-section">
-              <div className="section-header">
-                <h2 className="section-title">
-                  <Users size={17} color="#22c55e" />
-                  Katılımcılar
-                  <span className="count-tag">{pool.length}</span>
-                </h2>
-                {participants.length > 0 && (
+            {/* Participant list only shown when non-empty */}
+            {pool.length > 0 && (
+              <section className="panel panel-section">
+                <div className="section-header">
+                  <h2 className="section-title">
+                    <Users size={16} color="#22c55e" />
+                    Katılımcılar ({pool.length})
+                  </h2>
                   <button
                     type="button"
                     className="btn btn--danger btn--sm"
@@ -773,38 +691,10 @@ export function RaffleApp() {
                     <Trash2 size={13} />
                     Temizle
                   </button>
-                )}
-              </div>
+                </div>
 
-              <div style={{ position: "relative" }}>
-                <Search
-                  size={15}
-                  style={{
-                    position: "absolute",
-                    left: 11,
-                    top: "50%",
-                    transform: "translateY(-50%)",
-                    color: "#94a3b8",
-                    pointerEvents: "none",
-                  }}
-                />
-                <input
-                  type="text"
-                  className="input"
-                  style={{ paddingLeft: 34 }}
-                  placeholder="Kullanıcı veya yorum ara…"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-              </div>
-
-              <div className="participant-list">
-                {filteredList.length === 0 ? (
-                  <div className="empty-state">
-                    Henüz katılımcı yok. Üstten yorum yükleyin.
-                  </div>
-                ) : (
-                  filteredList.map((p) => (
+                <div className="participant-list">
+                  {pool.map((p) => (
                     <div key={p.id} className="participant-item">
                       <div className="participant-item__body">
                         <div className="participant-item__user">
@@ -818,34 +708,29 @@ export function RaffleApp() {
                         type="button"
                         className="participant-item__remove"
                         onClick={() => handleRemoveParticipant(p.id)}
-                        title="Listeden çıkar"
-                        aria-label={`@${p.username} kişisini çıkar`}
+                        aria-label={`@${p.username} çıkar`}
                       >
-                        <X size={15} />
+                        <X size={14} />
                       </button>
                     </div>
-                  ))
-                )}
-              </div>
-            </section>
+                  ))}
+                </div>
+              </section>
+            )}
 
-            {/* Winners History */}
-            <section className="panel panel-section">
-              <div className="section-header">
-                <h2 className="section-title">
-                  <Trophy size={17} color="#e4b457" />
-                  Kazanan Geçmişi
-                  {validWinners.length > 0 && (
-                    <span className="count-tag">{validWinners.length}</span>
-                  )}
-                </h2>
-                {winners.length > 0 && (
+            {/* Winner history only shown once a winner is drawn */}
+            {winners.length > 0 && (
+              <section className="panel panel-section">
+                <div className="section-header">
+                  <h2 className="section-title">
+                    <Trophy size={16} color="#e4b457" />
+                    Sonuçlar ({validWinners.length})
+                  </h2>
                   <div style={{ display: "flex", gap: 6 }}>
                     <button
                       type="button"
                       className="btn btn--secondary btn--sm"
                       onClick={handleCopyWinners}
-                      title="Sonuçları Kopyala"
                     >
                       <Copy size={13} />
                       {copiedSummary ? "Kopyalandı" : "Kopyala"}
@@ -855,20 +740,13 @@ export function RaffleApp() {
                       className="btn btn--secondary btn--icon"
                       style={{ padding: 6 }}
                       onClick={handleExportCsv}
-                      title="CSV İndir"
                       aria-label="CSV İndir"
                     >
                       <Download size={14} />
                     </button>
                   </div>
-                )}
-              </div>
-
-              {winners.length === 0 ? (
-                <div className="empty-state">
-                  Çarkı çevirdiğinizde kazananlar burada listelenir.
                 </div>
-              ) : (
+
                 <div className="winners-list">
                   {winners.map((w) => (
                     <div
@@ -886,8 +764,8 @@ export function RaffleApp() {
                           {w.rejected && w.rejectionReason
                             ? ` • ${w.rejectionReason}`
                             : w.likedVerified && w.followVerified
-                            ? " • Şartlar Tam"
-                            : " • Manuel Kontrol"}
+                            ? " • Onaylandı"
+                            : " • Manuel"}
                         </span>
                       </div>
                       <span
@@ -904,58 +782,34 @@ export function RaffleApp() {
                     </div>
                   ))}
                 </div>
-              )}
-            </section>
+              </section>
+            )}
           </aside>
 
-          {/* Main Stage (Wheel Centerpiece) */}
-          <section className="panel stage-card" aria-label="Çekiliş çarkı sahnesi">
+          {/* Step 2: Clean Wheel Stage */}
+          <section className="panel stage-card" aria-label="Adım 2: Çarkı çevir">
             <div className="stage-header">
               <GameLogo />
-              <h1 className="stage-heading">{settings.title}</h1>
-              {settings.prize && (
-                <div className="stage-prize">
-                  <Gift size={15} />
-                  Ödül: {settings.prize}
-                </div>
-              )}
-              <div className="rules-strip">
-                <span className="rule-chip">
-                  <MessageSquare size={13} /> Yorum
-                </span>
-                <span className="rule-chip">
-                  <Heart size={13} /> Beğeni
-                </span>
-                <span className="rule-chip">
-                  <UserCheck size={13} /> Takip
-                </span>
-                <span className="rule-chip rule-chip--no-tag">
-                  Etiket Şartı Yok
-                </span>
-              </div>
+              <input
+                type="text"
+                className="stage-title-input"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                aria-label="Çekiliş başlığı"
+              />
+              {prize && <div className="stage-prize">{prize}</div>}
             </div>
 
-            <div className="live-ticker" aria-live="polite">
-              {isSpinning && activeTicker ? (
-                <>
-                  <span>Çark dönüyor:</span>
-                  <strong>@{activeTicker}</strong>
-                </>
-              ) : pool.length > 0 ? (
-                <>
-                  <span>Havuzda</span>
-                  <strong>{pool.length} kişi</strong>
-                  <span>hazır — iyi şanslar!</span>
-                </>
-              ) : (
-                <span>Başlamak için katılımcı yorumlarını ekleyin.</span>
-              )}
-            </div>
+            {isSpinning && activeTicker && (
+              <div className="live-ticker" aria-live="polite">
+                <strong>@{activeTicker}</strong>
+              </div>
+            )}
 
             <RaffleWheel
               participants={pool}
-              spinDurationMs={settings.spinDurationMs}
-              soundEnabled={settings.soundEnabled}
+              spinDurationMs={spinDurationMs}
+              soundEnabled={soundEnabled}
               onSpinStart={() => setIsSpinning(true)}
               onActiveChange={(u) => setActiveTicker(u)}
               onWinner={handleWinnerSelected}
@@ -970,7 +824,7 @@ export function RaffleApp() {
                 disabled={isSpinning || pool.length === 0}
               >
                 <Play size={19} fill="currentColor" />
-                {isSpinning ? "Dönüyor…" : "Asıl Kazananı Çek"}
+                {isSpinning ? "Dönüyor…" : "Kazananı Çek"}
               </button>
 
               <button
@@ -984,7 +838,6 @@ export function RaffleApp() {
               </button>
             </div>
 
-            {/* Inline winners visible during Recording Mode */}
             {validWinners.length > 0 && (
               <div className="stage-winners-inline">
                 {validWinners.slice(0, 5).map((w) => (
@@ -1001,52 +854,21 @@ export function RaffleApp() {
                 ))}
               </div>
             )}
-
-            {/* Official Game Banner */}
-            {!recordingMode && (
-              <a
-                href={STEAM_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="stage-banner"
-              >
-                <img
-                  src="/images/gwf-header.jpg"
-                  alt="Game with Friends Steam kapak görseli"
-                />
-                <div className="stage-banner__text">
-                  <span className="stage-banner__name">
-                    Game with Friends — Beaf Studio
-                  </span>
-                  <span className="stage-banner__desc">
-                    Okey, 101, bilardo, satranç ve tavla için Steam’de görüntüle
-                  </span>
-                </div>
-                <ExternalLink
-                  size={16}
-                  style={{ marginLeft: "auto", color: "#94a3b8", flexShrink: 0 }}
-                />
-              </a>
-            )}
           </section>
         </main>
 
         <footer className="footer">
           <div className="footer__left">
-            <span className="version-badge" aria-label={`Versiyon ${packageJson.version}`}>
+            <span
+              className="version-badge"
+              aria-label={`Versiyon ${packageJson.version}`}
+            >
               v{packageJson.version}
             </span>
-            <span>
-              Çekiliş seçimleri tarayıcıda kriptografik rastgelelikle{" "}
-              (<code>crypto.getRandomValues</code>) yapılır.
-            </span>
           </div>
-          <span>
-            Tema:{" "}
-            <a href={STEAM_URL} target="_blank" rel="noopener noreferrer">
-              Game with Friends (Steam)
-            </a>
-          </span>
+          <a href={STEAM_URL} target="_blank" rel="noopener noreferrer">
+            Game with Friends (Steam)
+          </a>
         </footer>
       </div>
 
@@ -1054,7 +876,8 @@ export function RaffleApp() {
         <WinnerModal
           winner={pendingWinner}
           drawType={drawType}
-          prize={settings.prize}
+          prize={prize}
+          postUrl={activePostUrl || undefined}
           onConfirm={handleConfirmWinner}
           onRejectAndRespin={handleRejectAndRespin}
           onClose={() => setPendingWinner(null)}

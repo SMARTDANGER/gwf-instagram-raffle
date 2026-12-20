@@ -3,7 +3,7 @@ export interface Participant {
   username: string;
   comment: string;
   timestamp?: string;
-  source?: "api" | "paste" | "csv" | "json" | "demo";
+  source?: "api" | "paste" | "csv" | "json";
   /** Checked when verifying winner */
   likedVerified?: boolean;
   followVerified?: boolean;
