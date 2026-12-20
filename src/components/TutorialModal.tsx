@@ -20,6 +20,7 @@ import {
 interface TutorialModalProps {
   onClose: () => void;
   onSelectTab: (tab: "link" | "paste" | "file") => void;
+  onOpenApiSettings: () => void;
 }
 
 type GuideMode = "easy" | "api";
@@ -33,7 +34,11 @@ copy([...document.querySelectorAll('a[href^="/"][role="link"]')]
   .map(u => '@' + u)
   .join('\\n'));`;
 
-export function TutorialModal({ onClose, onSelectTab }: TutorialModalProps) {
+export function TutorialModal({
+  onClose,
+  onSelectTab,
+  onOpenApiSettings,
+}: TutorialModalProps) {
   const [mode, setMode] = useState<GuideMode>("easy");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -192,134 +197,24 @@ export function TutorialModal({ onClose, onSelectTab }: TutorialModalProps) {
           </div>
         ) : (
           <div className="tutorial-body">
-            <div className="notice notice--warn" style={{ marginTop: 0 }}>
+            <div className="notice notice--info" style={{ marginTop: 0 }}>
               <Link2 size={15} />
               <span>
-                Instagram, girişsiz sadece linkten yorum çekmeyi engeller.
-                <strong> Bir kez</strong> aşağıdaki 2 anahtarı Vercel’e
-                eklersen, sonrasında sadece linki yapıştırıp{" "}
-                <strong>Çek</strong>’e basman yeterlidir.
+                Sadece linki yapıştırıp yorumları otomatik çekmek için{" "}
+                <strong>bir kez</strong> Meta&apos;nın ücretsiz resmi API&apos;sini
+                bağlaman gerekir. Adım adım kurulum ve her adımın{" "}
+                <strong>?</strong> açıklaması <strong>Ayarlar</strong> içinde.
               </span>
             </div>
 
-            {/* Vertical Arrow Pipeline: Where to grab -> Where to paste */}
-            <div className="map-list">
-              <div className="map-row">
-                <div className="map-from">
-                  <span className="guide-badge">1. Nereden?</span>
-                  <strong>Meta for Developers</strong>
-                  <a
-                    href="https://developers.facebook.com/tools/explorer/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="map-link"
-                  >
-                    Graph API Explorer’ı Aç <ExternalLink size={12} />
-                  </a>
-                </div>
-                <ArrowRight className="map-arrow" size={18} />
-                <div className="map-to">
-                  <span className="guide-badge guide-badge--green">
-                    Ne Alacaksın?
-                  </span>
-                  <span>
-                    İzinleri seç:{" "}
-                    <code>instagram_basic</code>,{" "}
-                    <code>instagram_manage_comments</code>,{" "}
-                    <code>pages_show_list</code> →{" "}
-                    <strong>Generate Access Token</strong>
-                  </span>
-                </div>
-              </div>
-
-              <div className="map-down">
-                <ArrowDown size={16} />
-              </div>
-
-              <div className="map-row">
-                <div className="map-from">
-                  <span className="guide-badge">2. ID Bulma</span>
-                  <strong>Graph API Explorer’da çalıştır</strong>
-                  <div className="mini-code">
-                    <code>me/accounts?fields=instagram_business_account</code>
-                    <button
-                      type="button"
-                      className="mini-copy"
-                      onClick={() =>
-                        copyText(
-                          "query",
-                          "me/accounts?fields=instagram_business_account"
-                        )
-                      }
-                      aria-label="Sorguyu kopyala"
-                    >
-                      {copiedKey === "query" ? (
-                        <Check size={12} />
-                      ) : (
-                        <Copy size={12} />
-                      )}
-                    </button>
-                  </div>
-                </div>
-                <ArrowRight className="map-arrow" size={18} />
-                <div className="map-to">
-                  <span className="guide-badge guide-badge--green">
-                    Çıkan Değer
-                  </span>
-                  <span>
-                    <code>instagram_business_account.id</code> numarasını
-                    kopyala. Bu senin <code>IG_USER_ID</code> değerindir.
-                  </span>
-                </div>
-              </div>
-
-              <div className="map-down">
-                <ArrowDown size={16} />
-              </div>
-
-              <div className="map-row">
-                <div className="map-from">
-                  <span className="guide-badge">3. Nereye Yapıştır?</span>
-                  <strong>
-                    <Settings size={13} style={{ verticalAlign: -2 }} /> Vercel
-                    → Settings → Environment Variables
-                  </strong>
-                </div>
-                <ArrowRight className="map-arrow" size={18} />
-                <div className="map-to">
-                  <div className="env-pair">
-                    <code>IG_ACCESS_TOKEN</code>
-                    <span>← Token’ı buraya yapıştır</span>
-                  </div>
-                  <div className="env-pair">
-                    <code>IG_USER_ID</code>
-                    <span>← ID numarasını buraya yapıştır</span>
-                  </div>
-                  <span className="map-note">
-                    Kaydedip <strong>Redeploy</strong> yap.
-                  </span>
-                </div>
-              </div>
-
-              <div className="map-down">
-                <ArrowDown size={16} />
-              </div>
-
-              <div className="map-row map-row--done">
-                <div className="map-from">
-                  <span className="guide-badge guide-badge--orange">
-                    4. Bitti!
-                  </span>
-                  <strong>Bu sitede Link sekmesi</strong>
-                </div>
-                <ArrowRight className="map-arrow" size={18} />
-                <div className="map-to">
-                  <span>
-                    <MousePointerClick size={14} style={{ verticalAlign: -2 }} />{" "}
-                    Gönderi linkini yapıştır → <strong>Çek</strong> →{" "}
-                    <Play size={12} style={{ verticalAlign: -1 }} />{" "}
-                    <strong>Kazananı Çek</strong>
-                  </span>
+            <div className="guide-steps">
+              <div className="guide-step">
+                <span className="guide-badge">Not</span>
+                <div className="guide-text">
+                  Token gibi gizli bilgiler ekranda gösterilmez; Vercel&apos;de
+                  saklanır. Beğenen ve takip eden listesi resmi API&apos;de hiç
+                  olmadığı için bu iki şart her durumda kazanan penceresinde
+                  elle onaylanır.
                 </div>
               </div>
             </div>
@@ -328,13 +223,10 @@ export function TutorialModal({ onClose, onSelectTab }: TutorialModalProps) {
               <button
                 type="button"
                 className="btn btn--primary"
-                onClick={() => {
-                  onSelectTab("link");
-                  onClose();
-                }}
+                onClick={onOpenApiSettings}
               >
-                <Link2 size={16} />
-                Link Sekmesine Dön
+                <Settings size={16} />
+                Ayarlar → Instagram API&apos;yi Aç
               </button>
             </div>
           </div>

@@ -1725,3 +1725,126 @@ a {
     grid-template-columns: 1fr;
   }
 }
+
+/* ====== Settings Modal & Help Tips (v0.4.0) ====== */
+.settings-modal {
+  max-width: 620px;
+  max-height: 90vh;
+  overflow-y: auto;
+  border-color: rgba(228, 180, 87, 0.65);
+  gap: 14px;
+}
+
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-body .field {
+  margin-bottom: 0;
+}
+
+.settings-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.label--help {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.help-tip {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 148, 61, 0.55);
+  background: rgba(255, 148, 61, 0.14);
+  color: #fdba74;
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: help;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.help-tip:hover,
+.help-tip--open {
+  background: var(--accent-orange);
+  color: #1c0c02;
+}
+
+.help-bubble {
+  position: fixed;
+  z-index: 80;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: #0d131e;
+  border: 1px solid rgba(255, 148, 61, 0.45);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6);
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--text-soft);
+  text-transform: none;
+  letter-spacing: normal;
+  text-align: left;
+  animation: fadeIn 0.12s ease;
+}
+
+.help-bubble__title {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-main);
+  font-size: 0.82rem;
+}
+
+.help-bubble code {
+  font-size: 0.74rem;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.link-hint {
+  margin: 10px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.link-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent-orange);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  vertical-align: baseline;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+.settings-modal .mini-code code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.settings-modal .mini-code {
+  width: fit-content;
+}

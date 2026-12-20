@@ -79,6 +79,7 @@ export async function POST(req: Request) {
       const mediaRes = await fetch(mediaUrl, { cache: "no-store" });
       if (!mediaRes.ok) {
         const errText = await mediaRes.text();
+        console.error("Instagram Graph API error:", errText.slice(0, 500));
         return NextResponse.json<FetchCommentsResponse>(
           {
             ok: false,
@@ -87,8 +88,8 @@ export async function POST(req: Request) {
             postUrl: rawUrl,
             comments: [],
             message:
-              "Instagram API bağlantısı başarısız. IG_ACCESS_TOKEN veya IG_USER_ID geçersiz olabilir.",
-            hint: errText.slice(0, 180),
+              "Instagram API bağlantısı başarısız. Token süresi dolmuş veya ID hatalı olabilir.",
+            hint: "Ayarlar (⚙) → Instagram API adımlarını kontrol edin (token 60 günde bir yenilenmeli).",
           },
           { status: 502 }
         );
@@ -166,8 +167,8 @@ export async function POST(req: Request) {
       shortcode,
       postUrl: rawUrl,
       comments: [],
-      message: `Link tanımlandı (${shortcode}). Otomatik yorum çekmek için Vercel'de IG_ACCESS_TOKEN ve IG_USER_ID tanımlı olmalı.`,
-      hint: "Token yoksa aşağıdan 'Yapıştır' veya 'CSV / JSON' ile yorumları doğrudan ekleyin.",
+      message: `Link tanındı (${shortcode}) ama linkle otomatik çekme henüz kurulmadı.`,
+      hint: "Yorumları 'Yapıştır' veya 'Dosya' sekmesiyle ekleyin. Kurulum: Ayarlar (⚙) → Instagram API.",
     });
   } catch {
     return NextResponse.json<FetchCommentsResponse>(

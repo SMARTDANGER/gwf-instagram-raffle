@@ -14,6 +14,7 @@ import {
   Minimize2,
   Play,
   RotateCcw,
+  Settings,
   Trash2,
   Trophy,
   Upload,
@@ -27,6 +28,11 @@ import { RaffleWheel } from "@/components/RaffleWheel";
 import { ConfettiCanvas } from "@/components/ConfettiCanvas";
 import { WinnerModal } from "@/components/WinnerModal";
 import { TutorialModal } from "@/components/TutorialModal";
+import {
+  SettingsModal,
+  type ApiStatus,
+  type SettingsTab,
+} from "@/components/SettingsModal";
 import {
   dedupeParticipants,
   makeId,
@@ -50,11 +56,6 @@ interface NoticeState {
   hint?: string;
 }
 
-interface ApiStatus {
-  configured: boolean;
-  checked: boolean;
-}
-
 const STEAM_URL =
   "https://store.steampowered.com/app/2956640/Game_with_Friends/?l=turkish";
 
@@ -70,6 +71,7 @@ export function RaffleApp() {
   const [winners, setWinners] = useState<WinnerRecord[]>([]);
   const [recordingMode, setRecordingMode] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
 
   const [importTab, setImportTab] = useState<ImportTab>("link");
   const [igUrl, setIgUrl] = useState("");
@@ -94,7 +96,8 @@ export function RaffleApp() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
+  const checkApiStatus = () => {
+    setApiStatus((prev) => ({ ...prev, checked: false }));
     fetch("/api/fetch-comments", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { configured?: boolean } | null) => {
@@ -106,6 +109,10 @@ export function RaffleApp() {
       .catch(() => {
         setApiStatus({ configured: false, checked: true });
       });
+  };
+
+  useEffect(() => {
+    checkApiStatus();
   }, []);
 
   const pool = useMemo(() => {
@@ -433,6 +440,16 @@ export function RaffleApp() {
                 </>
               )}
             </button>
+
+            <button
+              type="button"
+              className="btn btn--secondary btn--icon"
+              onClick={() => setSettingsTab("raffle")}
+              title="Ayarlar"
+              aria-label="Ayarlar"
+            >
+              <Settings size={18} />
+            </button>
           </div>
         </header>
 
@@ -515,43 +532,30 @@ export function RaffleApp() {
                     </button>
                   </div>
 
-                  {/* Honest Instagram API capability checklist */}
-                  <div className="api-caps">
-                    <div className="api-cap">
-                      <span>Yorumlar</span>
-                      <span
-                        className={`api-pill ${
-                          apiStatus.configured
-                            ? "api-pill--ok"
-                            : "api-pill--off"
-                        }`}
+                  {apiStatus.checked && !apiStatus.configured && (
+                    <p className="link-hint">
+                      Linkle otomatik çekme kurulu değil. Yorumları{" "}
+                      <button
+                        type="button"
+                        className="link-btn"
+                        onClick={() => {
+                          setImportTab("paste");
+                          setNotice(null);
+                        }}
                       >
-                        {!apiStatus.checked
-                          ? "..."
-                          : apiStatus.configured
-                          ? "API Bağlı"
-                          : "Token Yok"}
-                      </span>
-                    </div>
-                    <div className="api-cap">
-                      <span>Beğeni listesi</span>
-                      <span className="api-pill api-pill--manual">Manuel</span>
-                    </div>
-                    <div className="api-cap">
-                      <span>Takip listesi</span>
-                      <span className="api-pill api-pill--manual">Manuel</span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="btn btn--secondary btn--sm"
-                    style={{ width: "100%", marginTop: 10 }}
-                    onClick={() => setShowTutorial(true)}
-                  >
-                    <HelpCircle size={14} />
-                    Nasıl yapılır? Adım adım göster →
-                  </button>
+                        Yapıştır
+                      </button>{" "}
+                      ile ekleyebilir ya da{" "}
+                      <button
+                        type="button"
+                        className="link-btn"
+                        onClick={() => setSettingsTab("api")}
+                      >
+                        <Settings size={12} /> Ayarlar
+                      </button>
+                      ’dan kurabilirsin.
+                    </p>
+                  )}
                 </form>
               )}
 
@@ -636,65 +640,6 @@ export function RaffleApp() {
                 </div>
               )}
 
-              {/* Compact settings */}
-              <div className="compact-settings">
-                <div className="field-row">
-                  <div className="field" style={{ marginBottom: 0 }}>
-                    <label className="label" htmlFor="raffle-prize-input">
-                      Ödül
-                    </label>
-                    <input
-                      id="raffle-prize-input"
-                      type="text"
-                      className="input"
-                      value={prize}
-                      onChange={(e) => setPrize(e.target.value)}
-                    />
-                  </div>
-                  <div className="field" style={{ marginBottom: 0 }}>
-                    <label className="label" htmlFor="spin-duration-select">
-                      Süre
-                    </label>
-                    <select
-                      id="spin-duration-select"
-                      className="select"
-                      value={spinDurationMs}
-                      onChange={(e) =>
-                        setSpinDurationMs(Number(e.target.value))
-                      }
-                    >
-                      <option value={3500}>3.5 sn</option>
-                      <option value={5000}>5 sn</option>
-                      <option value={8000}>8 sn</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="toggle-row">
-                  <span>Kişi başı tek hak</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={dedupeByUser}
-                    className={`toggle-switch ${
-                      dedupeByUser ? "toggle-switch--on" : ""
-                    }`}
-                    onClick={() => setDedupeByUser((v) => !v)}
-                  />
-                </div>
-                <div className="toggle-row">
-                  <span>Kazananı çarktan çıkar</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={removeWinnerFromPool}
-                    className={`toggle-switch ${
-                      removeWinnerFromPool ? "toggle-switch--on" : ""
-                    }`}
-                    onClick={() => setRemoveWinnerFromPool((v) => !v)}
-                  />
-                </div>
-              </div>
             </section>
 
             {/* Participant list only shown when non-empty */}
@@ -913,6 +858,29 @@ export function RaffleApp() {
             setImportTab(tab);
             setNotice(null);
           }}
+          onOpenApiSettings={() => {
+            setShowTutorial(false);
+            setSettingsTab("api");
+          }}
+        />
+      )}
+
+      {settingsTab && (
+        <SettingsModal
+          initialTab={settingsTab}
+          onClose={() => setSettingsTab(null)}
+          prize={prize}
+          onPrizeChange={setPrize}
+          spinDurationMs={spinDurationMs}
+          onSpinDurationChange={setSpinDurationMs}
+          dedupeByUser={dedupeByUser}
+          onDedupeChange={setDedupeByUser}
+          removeWinnerFromPool={removeWinnerFromPool}
+          onRemoveWinnerChange={setRemoveWinnerFromPool}
+          soundEnabled={soundEnabled}
+          onSoundChange={setSoundEnabled}
+          apiStatus={apiStatus}
+          onRecheckApi={checkApiStatus}
         />
       )}
     </div>
