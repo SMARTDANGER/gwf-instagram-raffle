@@ -9,6 +9,7 @@ import {
   Download,
   FileSpreadsheet,
   Film,
+  HelpCircle,
   Link2,
   Minimize2,
   Play,
@@ -25,6 +26,7 @@ import { GameLogo } from "@/components/GameLogo";
 import { RaffleWheel } from "@/components/RaffleWheel";
 import { ConfettiCanvas } from "@/components/ConfettiCanvas";
 import { WinnerModal } from "@/components/WinnerModal";
+import { TutorialModal } from "@/components/TutorialModal";
 import {
   dedupeParticipants,
   makeId,
@@ -67,6 +69,7 @@ export function RaffleApp() {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [winners, setWinners] = useState<WinnerRecord[]>([]);
   const [recordingMode, setRecordingMode] = useState(false);
+  const [showTutorial, setShowTutorial] = useState(false);
 
   const [importTab, setImportTab] = useState<ImportTab>("link");
   const [igUrl, setIgUrl] = useState("");
@@ -394,6 +397,15 @@ export function RaffleApp() {
           <div className="topbar__actions">
             <button
               type="button"
+              className="btn btn--secondary"
+              onClick={() => setShowTutorial(true)}
+            >
+              <HelpCircle size={16} />
+              Nasıl Kullanılır?
+            </button>
+
+            <button
+              type="button"
               className="btn btn--secondary btn--icon"
               onClick={() => setSoundEnabled((v) => !v)}
               title={soundEnabled ? "Sesi Kapat" : "Sesi Aç"}
@@ -530,6 +542,16 @@ export function RaffleApp() {
                       <span className="api-pill api-pill--manual">Manuel</span>
                     </div>
                   </div>
+
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    style={{ width: "100%", marginTop: 10 }}
+                    onClick={() => setShowTutorial(true)}
+                  >
+                    <HelpCircle size={14} />
+                    Nasıl yapılır? Adım adım göster →
+                  </button>
                 </form>
               )}
 
@@ -881,6 +903,16 @@ export function RaffleApp() {
           onConfirm={handleConfirmWinner}
           onRejectAndRespin={handleRejectAndRespin}
           onClose={() => setPendingWinner(null)}
+        />
+      )}
+
+      {showTutorial && (
+        <TutorialModal
+          onClose={() => setShowTutorial(false)}
+          onSelectTab={(tab) => {
+            setImportTab(tab);
+            setNotice(null);
+          }}
         />
       )}
     </div>
