@@ -4,12 +4,14 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  ClipboardPaste,
   Copy,
   Download,
   ExternalLink,
   FileSpreadsheet,
   Film,
   HelpCircle,
+  Loader2,
   Minimize2,
   Play,
   RotateCcw,
@@ -28,11 +30,11 @@ import { ConfettiCanvas } from "@/components/ConfettiCanvas";
 import { WinnerModal } from "@/components/WinnerModal";
 import { TutorialModal } from "@/components/TutorialModal";
 import { HelpTip } from "@/components/HelpTip";
-import {
-  SettingsModal,
-  type ApiStatus,
-  type SettingsTab,
-} from "@/components/SettingsModal";
+import { SettingsModal, type SettingsTab } from "@/components/SettingsModal";
+import type {
+  ConnectResult,
+  IgConnection,
+} from "@/components/InstagramConnect";
 import {
   dedupeParticipants,
   extractInstagramShortcode,
@@ -51,6 +53,8 @@ import packageJson from "../../package.json";
 
 const HOST_HANDLE_KEY = "gwf-raffle-host-handle";
 const TUTORIAL_SEEN_KEY = "gwf-raffle-tutorial-seen";
+const IG_TOKEN_KEY = "gwf-raffle-ig-token";
+const IG_USER_KEY = "gwf-raffle-ig-user";
 
 interface NoticeState {
   type: "info" | "warn" | "success" | "error";
@@ -84,10 +88,14 @@ export function RaffleApp() {
   const [isDragging, setIsDragging] = useState(false);
   const [postOpened, setPostOpened] = useState(false);
   const [notice, setNotice] = useState<NoticeState | null>(null);
-  const [apiStatus, setApiStatus] = useState<ApiStatus>({
-    configured: false,
+  const [showPasteFallback, setShowPasteFallback] = useState(false);
+  const [igConn, setIgConn] = useState<IgConnection>({
+    serverConfigured: false,
     checked: false,
+    localToken: "",
+    connectedAs: "",
   });
+  const isConnected = Boolean(igConn.localToken || igConn.serverConfigured);
 
   const [drawType, setDrawType] = useState<"asıl" | "yedek">("asıl");
   const [isSpinning, setIsSpinning] = useState(false);
@@ -100,24 +108,25 @@ export function RaffleApp() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const checkApiStatus = () => {
-    setApiStatus((prev) => ({ ...prev, checked: false }));
+  useEffect(() => {
     fetch("/api/fetch-comments", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { configured?: boolean } | null) => {
-        setApiStatus({
-          configured: Boolean(data?.configured),
+        setIgConn((prev) => ({
+          ...prev,
+          serverConfigured: Boolean(data?.configured),
           checked: true,
-        });
+        }));
       })
       .catch(() => {
-        setApiStatus({ configured: false, checked: true });
+        setIgConn((prev) => ({ ...prev, checked: true }));
       });
-  };
-
-  useEffect(() => {
-    checkApiStatus();
     try {
+      const token = window.localStorage.getItem(IG_TOKEN_KEY) || "";
+      const user = window.localStorage.getItem(IG_USER_KEY) || "";
+      if (token) {
+        setIgConn((prev) => ({ ...prev, localToken: token, connectedAs: user }));
+      }
       const saved = window.localStorage.getItem(HOST_HANDLE_KEY);
       if (saved) setHostHandle(saved);
       // First visit: show the short "how to" guide once
@@ -129,6 +138,55 @@ export function RaffleApp() {
       /* storage unavailable */
     }
   }, []);
+
+  /** Tests a token (empty = the server's token) and saves it if it works. */
+  const connectInstagram = async (token: string): Promise<ConnectResult> => {
+    try {
+      const res = await fetch("/api/fetch-comments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ test: true, token: token || undefined }),
+      });
+      const data = (await res.json()) as FetchCommentsResponse;
+      if (!data.ok) {
+        return { ok: false, message: data.message, hint: data.hint };
+      }
+      const user = data.ownerUsername || "";
+      try {
+        if (token) window.localStorage.setItem(IG_TOKEN_KEY, token);
+        window.localStorage.setItem(IG_USER_KEY, user);
+      } catch {
+        /* storage unavailable */
+      }
+      setIgConn((prev) => ({
+        ...prev,
+        localToken: token || prev.localToken,
+        connectedAs: user,
+      }));
+      if (user && !hostHandle) updateHostHandle(user);
+      return {
+        ok: true,
+        message: `Bağlantı başarılı: @${user}`,
+        hint: "Pencereyi kapat, gönderi linkini yapıştır ve ‘Tüm Yorumları Çek’e bas.",
+      };
+    } catch {
+      return {
+        ok: false,
+        message: "Sunucuya ulaşılamadı.",
+        hint: "İnternet bağlantını kontrol edip tekrar dene.",
+      };
+    }
+  };
+
+  const disconnectInstagram = () => {
+    try {
+      window.localStorage.removeItem(IG_TOKEN_KEY);
+      window.localStorage.removeItem(IG_USER_KEY);
+    } catch {
+      /* storage unavailable */
+    }
+    setIgConn((prev) => ({ ...prev, localToken: "", connectedAs: "" }));
+  };
 
   const updateHostHandle = (value: string) => {
     const clean = value.trim().replace(/^@+/, "").toLowerCase();
@@ -193,7 +251,10 @@ export function RaffleApp() {
       const res = await fetch("/api/fetch-comments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: cleanedUrl }),
+        body: JSON.stringify({
+          url: cleanedUrl,
+          token: igConn.localToken || undefined,
+        }),
       });
 
       const contentType = res.headers.get("content-type") || "";
@@ -201,7 +262,7 @@ export function RaffleApp() {
         setNotice({
           type: "warn",
           message: `API yanıt vermedi (${res.status}).`,
-          hint: "Yorumları 'Yapıştır' veya 'Dosya' ile ekleyebilirsiniz.",
+          hint: "Biraz sonra tekrar dene.",
         });
         return;
       }
@@ -216,13 +277,17 @@ export function RaffleApp() {
           message: data.message,
           hint: data.hint,
         });
+      } else if (data.ok) {
+        setNotice({
+          type: "warn",
+          message: "Bu gönderide henüz yorum yok.",
+        });
       } else if (data.mode === "manual_required") {
         setNotice({
           type: "warn",
           message: data.message,
           hint: data.hint,
         });
-        setPostOpened(true);
       } else {
         setNotice({
           type: "error",
@@ -537,7 +602,7 @@ export function RaffleApp() {
         {!recordingMode && (
           <nav className="stepper" aria-label="Çekiliş adımları">
             {[
-              { n: 1, t: "Katılımcıları ekle", d: "Link → kopyala → yapıştır" },
+              { n: 1, t: "Yorumları çek", d: "Linki yapıştır, butona bas" },
               { n: 2, t: "Listeyi kontrol et", d: "Yanlış varsa çıkar" },
               { n: 3, t: "Kazananı çek", d: "Çark dönsün" },
               { n: 4, t: "Şartları onayla", d: "Beğeni + takip kontrolü" },
@@ -567,132 +632,202 @@ export function RaffleApp() {
             <section className="panel panel-section">
               <div className="step-head">
                 <span className="step-num">1</span>
-                <h2 className="section-title">Katılımcıları Ekle</h2>
+                <h2 className="section-title">Yorumları Çek</h2>
                 <span className="count-tag">{pool.length} kişi</span>
               </div>
 
-              {/* A) Post link */}
-              <label className="flow-label" htmlFor="ig-url-input">
-                <span className="flow-label__letter">A</span>
-                Instagram gönderi linkini yapıştır
-                <HelpTip title="Link nereden alınır?">
-                  Instagram&apos;da gönderinin altındaki <strong>Paylaş</strong>{" "}
-                  (kâğıt uçak) simgesine bas → <strong>Linki kopyala</strong>.
-                  Sonra buraya tıklayıp <kbd>Ctrl+V</kbd> yap.
-                </HelpTip>
-              </label>
-              <form
-                className="input-with-btn"
-                onSubmit={(e) => {
-                  if (apiStatus.configured) {
-                    handleFetchFromLink(e);
-                  } else {
-                    e.preventDefault();
-                    handleOpenPost();
-                  }
-                }}
-              >
-                <input
-                  id="ig-url-input"
-                  type="url"
-                  className="input"
-                  placeholder="https://www.instagram.com/p/..."
-                  value={igUrl}
-                  onChange={(e) => {
-                    setIgUrl(e.target.value);
-                    setPostOpened(false);
-                  }}
-                />
-                <button
-                  type="submit"
-                  className="btn btn--primary btn--sm"
-                  disabled={isFetching || !igUrl.trim()}
-                >
-                  {apiStatus.configured ? (
-                    isFetching ? (
-                      "..."
-                    ) : (
-                      "Yorumları Çek"
-                    )
-                  ) : (
-                    <>
-                      Gönderiyi Aç <ExternalLink size={13} />
-                    </>
-                  )}
-                </button>
-              </form>
-
-              {/* B) Copy everything from Instagram, paste here */}
-              {!apiStatus.configured && (
-                <ol
-                  className={`howto-steps ${
-                    postOpened ? "howto-steps--active" : ""
-                  }`}
-                >
-                  <li>
-                    Açılan Instagram sayfasında yorumların{" "}
-                    <strong>hepsi görünene kadar</strong> aşağı kaydır (varsa{" "}
-                    <strong>⊕</strong> simgesine bas).
-                  </li>
-                  <li>
-                    Sayfada boş bir yere tıkla, <kbd>Ctrl</kbd>+<kbd>A</kbd>{" "}
-                    (her şeyi seç), sonra <kbd>Ctrl</kbd>+<kbd>C</kbd>{" "}
-                    (kopyala).
-                    <span className="howto-steps__mac">
-                      Mac&apos;te: <kbd>⌘</kbd>+<kbd>A</kbd>, <kbd>⌘</kbd>+
-                      <kbd>C</kbd>
-                    </span>
-                  </li>
-                  <li>
-                    Bu sekmeye geri dön ve aşağıdaki kutuya{" "}
-                    <kbd>Ctrl</kbd>+<kbd>V</kbd> ile yapıştır. Gerisini site
-                    halleder.
-                  </li>
-                </ol>
+              {isConnected ? (
+                <div className="conn-line">
+                  <CheckCircle2 size={14} />
+                  <span>
+                    Instagram bağlı
+                    {igConn.connectedAs ? (
+                      <>
+                        : <strong>@{igConn.connectedAs}</strong>
+                      </>
+                    ) : null}
+                  </span>
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => setSettingsTab("api")}
+                  >
+                    <Settings size={12} /> Yönet
+                  </button>
+                </div>
+              ) : (
+                <div className="connect-card">
+                  <strong>
+                    Tüm yorumları tek tıkla çekmek için Instagram hesabını bağla
+                  </strong>
+                  <span>
+                    Bir kerelik kurulum, yaklaşık 5 dakika, ücretsiz. Sonra sadece
+                    linki yapıştırıp butona basarsın; binlerce yorum olsa bile
+                    hepsi gelir.
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn--primary"
+                    onClick={() => setSettingsTab("api")}
+                  >
+                    <Settings size={15} />
+                    Hesabımı Bağla (adım adım)
+                  </button>
+                </div>
               )}
 
-              <label className="flow-label" htmlFor="paste-textarea">
-                <span className="flow-label__letter">B</span>
-                Kopyaladığını buraya yapıştır
-                <HelpTip title="Ne yapıştırılır?">
-                  Instagram sayfasının <strong>tamamını</strong>{" "}
-                  yapıştırabilirsin; menüler, açıklama, tarih, &quot;Yanıtla&quot;
-                  yazıları otomatik ayıklanır, sadece yorum yapanlar kalır.
-                  Yorumlarda etiketlenen arkadaşlar katılımcı sayılmaz.
-                  <br />
-                  Elinde hazır liste varsa her satıra bir{" "}
-                  <code>@kullanıcı</code> da yazabilirsin.
-                </HelpTip>
-              </label>
-              <textarea
-                id="paste-textarea"
-                className="textarea"
-                placeholder={
-                  "Buraya tıkla ve Ctrl+V yap.\n\nYa da her satıra bir kişi yaz:\n@kullanici1\n@kullanici2"
-                }
-                value={pasteText}
-                onChange={(e) => setPasteText(e.target.value)}
-                onPaste={(e) => {
-                  const text = e.clipboardData.getData("text");
-                  if (
-                    text &&
-                    (text.split(/\r?\n/).length > 2 ||
-                      isInstagramLink(text.trim()))
-                  ) {
-                    e.preventDefault();
-                    importText(text);
-                  }
-                }}
-              />
-              {pasteText.trim() && (
-                <button
-                  type="button"
-                  className="btn btn--felt btn--sm"
-                  style={{ width: "100%", marginTop: 8 }}
-                  onClick={() => importText(pasteText)}
-                >
-                  Listeyi Çarka Ekle
-                </button>
+              {isConnected && (
+                <>
+                  <label className="flow-label" htmlFor="ig-url-input">
+                    Gönderi linkini yapıştır
+                    <HelpTip title="Link nereden alınır?">
+                      Instagram&apos;da gönderinin altındaki{" "}
+                      <strong>Paylaş</strong> (kâğıt uçak) simgesine bas →{" "}
+                      <strong>Linki kopyala</strong>. Sonra buraya tıklayıp{" "}
+                      <kbd>Ctrl+V</kbd> yap. Sadece bağlı hesabın kendi
+                      gönderileri çekilebilir.
+                    </HelpTip>
+                  </label>
+                  <form className="input-with-btn" onSubmit={handleFetchFromLink}>
+                    <input
+                      id="ig-url-input"
+                      type="url"
+                      className="input"
+                      placeholder="https://www.instagram.com/p/..."
+                      value={igUrl}
+                      onChange={(e) => setIgUrl(e.target.value)}
+                    />
+                    <button
+                      type="submit"
+                      className="btn btn--primary btn--sm"
+                      disabled={isFetching || !igUrl.trim()}
+                    >
+                      {isFetching ? (
+                        <>
+                          <Loader2 size={13} className="spin" /> Çekiliyor
+                        </>
+                      ) : (
+                        "Tüm Yorumları Çek"
+                      )}
+                    </button>
+                  </form>
+                </>
+              )}
+
+              <button
+                type="button"
+                className="link-btn small-note"
+                onClick={() => setShowPasteFallback((v) => !v)}
+              >
+                <ClipboardPaste size={12} />
+                {showPasteFallback
+                  ? "Yapıştırma bölümünü gizle"
+                  : isConnected
+                  ? "Elinde hazır liste mi var? Yapıştır"
+                  : "Bağlamadan devam et: kopyala-yapıştır (bazı yorumlar eksik kalabilir)"}
+              </button>
+
+              {showPasteFallback && (
+                <div className="fallback-box">
+                  {!isConnected && (
+                    <>
+                      <p className="small-note" style={{ marginTop: 0 }}>
+                        Instagram yorumları sayfada parça parça yüklediği için bu
+                        yolda sadece <strong>ekranda görünen</strong> yorumlar
+                        alınır. Az yorumlu gönderiler için uygundur.
+                      </p>
+                      <label className="flow-label" htmlFor="ig-url-input">
+                        <span className="flow-label__letter">A</span>
+                        Gönderi linkini yapıştır, gönderiyi aç
+                      </label>
+                      <form
+                        className="input-with-btn"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          handleOpenPost();
+                        }}
+                      >
+                        <input
+                          id="ig-url-input"
+                          type="url"
+                          className="input"
+                          placeholder="https://www.instagram.com/p/..."
+                          value={igUrl}
+                          onChange={(e) => {
+                            setIgUrl(e.target.value);
+                            setPostOpened(false);
+                          }}
+                        />
+                        <button
+                          type="submit"
+                          className="btn btn--secondary btn--sm"
+                          disabled={!igUrl.trim()}
+                        >
+                          Aç <ExternalLink size={13} />
+                        </button>
+                      </form>
+                      <ol
+                        className={`howto-steps ${
+                          postOpened ? "howto-steps--active" : ""
+                        }`}
+                      >
+                        <li>
+                          Açılan sayfada yorumları sonuna kadar kaydır, varsa{" "}
+                          <strong>⊕</strong>&apos;ya basarak hepsini yükle.
+                        </li>
+                        <li>
+                          Boş bir yere tıkla, <kbd>Ctrl</kbd>+<kbd>A</kbd> sonra{" "}
+                          <kbd>Ctrl</kbd>+<kbd>C</kbd> (Mac: <kbd>⌘</kbd>).
+                        </li>
+                        <li>
+                          Buraya dön, aşağıdaki kutuya <kbd>Ctrl</kbd>+
+                          <kbd>V</kbd>.
+                        </li>
+                      </ol>
+                    </>
+                  )}
+                  <label className="flow-label" htmlFor="paste-textarea">
+                    {!isConnected && <span className="flow-label__letter">B</span>}
+                    Buraya yapıştır
+                    <HelpTip title="Ne yapıştırılır?">
+                      Instagram sayfasının tamamını yapıştırabilirsin; menüler,
+                      tarihler, &quot;Yanıtla&quot; yazıları ve yorumlarda
+                      etiketlenen arkadaşlar otomatik ayıklanır. Ya da her satıra
+                      bir <code>@kullanıcı</code> yaz.
+                    </HelpTip>
+                  </label>
+                  <textarea
+                    id="paste-textarea"
+                    className="textarea"
+                    placeholder={
+                      "Buraya tıkla ve Ctrl+V yap.\n\nYa da her satıra bir kişi yaz:\n@kullanici1\n@kullanici2"
+                    }
+                    value={pasteText}
+                    onChange={(e) => setPasteText(e.target.value)}
+                    onPaste={(e) => {
+                      const text = e.clipboardData.getData("text");
+                      if (
+                        text &&
+                        (text.split(/\r?\n/).length > 2 ||
+                          isInstagramLink(text.trim()))
+                      ) {
+                        e.preventDefault();
+                        importText(text);
+                      }
+                    }}
+                  />
+                  {pasteText.trim() && (
+                    <button
+                      type="button"
+                      className="btn btn--felt btn--sm"
+                      style={{ width: "100%", marginTop: 8 }}
+                      onClick={() => importText(pasteText)}
+                    >
+                      Listeyi Çarka Ekle
+                    </button>
+                  )}
+
+                </div>
               )}
 
               {notice && (
@@ -710,11 +845,6 @@ export function RaffleApp() {
                   </div>
                 </div>
               )}
-
-              <p className="small-note">
-                💻 Bu adımı <strong>bilgisayardan</strong> yap: Instagram&apos;ın
-                telefon uygulaması yorumları kopyalamaya izin vermez.
-              </p>
 
               {/* Secondary: file upload */}
               <button
@@ -1023,8 +1153,9 @@ export function RaffleApp() {
           onSoundChange={setSoundEnabled}
           hostHandle={hostHandle}
           onHostHandleChange={updateHostHandle}
-          apiStatus={apiStatus}
-          onRecheckApi={checkApiStatus}
+          connection={igConn}
+          onConnect={connectInstagram}
+          onDisconnect={disconnectInstagram}
         />
       )}
     </div>

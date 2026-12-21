@@ -38,4 +38,6 @@ export interface FetchCommentsResponse {
   comments: Participant[];
   message: string;
   hint?: string;
+  /** Username of the connected Instagram account (post owner) */
+  ownerUsername?: string;
 }

@@ -2022,3 +2022,145 @@ kbd {
     display: none;
   }
 }
+
+/* ====== Instagram connection (v0.6.0) ====== */
+.connect-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(160deg, rgba(255, 148, 61, 0.16), rgba(15, 106, 43, 0.14));
+  border: 1px solid rgba(255, 148, 61, 0.5);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--text-soft);
+}
+
+.connect-card strong {
+  color: var(--text-main);
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.connect-card .btn {
+  margin-top: 4px;
+  justify-content: center;
+}
+
+.conn-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(34, 197, 94, 0.1);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  color: #86efac;
+  font-size: 0.8rem;
+}
+
+.conn-line span {
+  flex: 1;
+  color: var(--text-soft);
+}
+
+.fallback-box {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  background: rgba(9, 13, 21, 0.4);
+}
+
+.fallback-box .flow-label:first-of-type {
+  margin-top: 10px;
+}
+
+.can-cannot {
+  display: grid;
+  gap: 8px;
+}
+
+.can-cannot__item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-soft);
+  border: 1px solid var(--border-subtle);
+  background: rgba(9, 13, 21, 0.6);
+}
+
+.can-cannot__item > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.can-cannot__item strong {
+  color: var(--text-main);
+}
+
+.can-cannot__item--yes {
+  border-color: rgba(34, 197, 94, 0.35);
+}
+
+.can-cannot__item--yes > svg {
+  color: #86efac;
+  margin-top: 2px;
+}
+
+.can-cannot__item--no > svg {
+  color: #fdba74;
+  margin-top: 2px;
+}
+
+.guide-step--accent {
+  border-color: rgba(255, 148, 61, 0.5);
+  background: rgba(255, 148, 61, 0.07);
+}
+
+.token-input {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.token-input .input {
+  width: 100%;
+  padding-right: 34px;
+}
+
+.token-input__eye {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: 0;
+  color: var(--text-muted);
+  padding: 4px;
+  display: inline-flex;
+}
+
+.connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.spin {
+  animation: spinIcon 0.9s linear infinite;
+}
+
+@keyframes spinIcon {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.tutorial-cta { gap: 8px; }

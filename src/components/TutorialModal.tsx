@@ -3,9 +3,6 @@
 import React from "react";
 import {
   ArrowRight,
-  ClipboardPaste,
-  Copy,
-  ExternalLink,
   Film,
   HelpCircle,
   Link2,
@@ -54,7 +51,7 @@ export function TutorialModal({
               Nasıl Kullanılır?
             </h2>
             <p className="tutorial-sub">
-              Ücretsiz, kurulum yok. Bilgisayardan 1 dakikada çekiliş.
+              Ücretsiz. İlk seferde 5 dakikalık bağlantı, sonra her çekiliş 1 dakika.
             </p>
           </div>
         </div>
@@ -62,69 +59,54 @@ export function TutorialModal({
         <div className="tutorial-body">
           <div className="flow-diagram" aria-label="Kısa özet">
             <div className="flow-box">
+              <span className="flow-box__num">0</span>
+              <strong>Hesabı bağla</strong>
+              <span>Bir kez, 5 dk</span>
+            </div>
+            <ArrowRight className="flow-arrow" size={20} />
+            <div className="flow-box">
               <span className="flow-box__num">1</span>
               <strong>Linki yapıştır</strong>
-              <span>Gönderiyi Aç&apos;a bas</span>
+              <span>Tüm Yorumları Çek</span>
             </div>
             <ArrowRight className="flow-arrow" size={20} />
             <div className="flow-box">
               <span className="flow-box__num">2</span>
-              <strong>Hepsini kopyala</strong>
-              <span>Ctrl+A → Ctrl+C</span>
-            </div>
-            <ArrowRight className="flow-arrow" size={20} />
-            <div className="flow-box">
-              <span className="flow-box__num">3</span>
-              <strong>Buraya yapıştır</strong>
-              <span>Ctrl+V</span>
+              <strong>Çarkı çevir</strong>
+              <span>Rastgele kazanan</span>
             </div>
             <ArrowRight className="flow-arrow" size={20} />
             <div className="flow-box flow-box--accent">
-              <span className="flow-box__num">4</span>
-              <strong>Çarkı çevir</strong>
-              <span>Kazananı onayla</span>
+              <span className="flow-box__num">3</span>
+              <strong>Kazananı kontrol et</strong>
+              <span>Beğeni + takip</span>
             </div>
           </div>
 
           <div className="guide-steps">
             <div className="guide-step">
               <span className="guide-badge">
+                <Settings size={12} />
+              </span>
+              <div className="guide-text">
+                <strong>0. Instagram hesabını bağla (sadece ilk sefer).</strong>{" "}
+                Sağ üstteki <strong>⚙ Ayarlar → Instagram Bağlantısı</strong>
+                &apos;nda 4 adım var: hesabı Profesyonel yap, Meta&apos;da
+                ücretsiz uygulama aç, token al, buraya yapıştır. Her adımın
+                yanındaki <strong>?</strong> ekranda neye basacağını anlatır.
+              </div>
+            </div>
+
+            <div className="guide-step">
+              <span className="guide-badge">
                 <Link2 size={12} />
               </span>
               <div className="guide-text">
-                <strong>1. Linki yapıştır.</strong> Instagram&apos;da gönderinin
-                altındaki <em>Paylaş → Linki kopyala</em>&apos;ya bas. Sitede{" "}
-                <strong>A</strong> kutusuna yapıştır ve{" "}
-                <strong>Gönderiyi Aç</strong>&apos;a bas. Gönderi yeni sekmede
-                açılır.
-              </div>
-            </div>
-
-            <div className="guide-step">
-              <span className="guide-badge">
-                <Copy size={12} />
-              </span>
-              <div className="guide-text">
-                <strong>2. Sayfadaki her şeyi kopyala.</strong> Açılan
-                sekmede yorumların hepsi görünene kadar kaydır (varsa{" "}
-                <strong>⊕</strong>&apos;ya bas). Boş bir yere tıkla,{" "}
-                <kbd>Ctrl</kbd>+<kbd>A</kbd> sonra <kbd>Ctrl</kbd>+<kbd>C</kbd>{" "}
-                (Mac: <kbd>⌘</kbd>+<kbd>A</kbd>, <kbd>⌘</kbd>+<kbd>C</kbd>).
-                Neyi seçtiğine dikkat etmene gerek yok.
-              </div>
-            </div>
-
-            <div className="guide-step">
-              <span className="guide-badge">
-                <ClipboardPaste size={12} />
-              </span>
-              <div className="guide-text">
-                <strong>3. Buraya yapıştır.</strong> Bu sekmeye dön,{" "}
-                <strong>B</strong> kutusuna tıkla ve <kbd>Ctrl</kbd>+
-                <kbd>V</kbd> yap. Site menüleri, tarihleri ve yorumlarda
-                etiketlenen arkadaşları ayıklar; sadece{" "}
-                <strong>yorum yapanlar</strong> listeye girer. Listeye bir göz
-                at, yanlış biri varsa ✕ ile çıkar.
+                <strong>1. Linki yapıştır, yorumları çek.</strong> Instagram&apos;da
+                gönderinin altındaki <em>Paylaş → Linki kopyala</em>. Sitede
+                kutuya yapıştır, <strong>Tüm Yorumları Çek</strong>&apos;e bas.
+                Binlerce yorum olsa da hepsi gelir; aynı kişinin birden çok
+                yorumu tek hak sayılır, senin yorumların sayılmaz.
               </div>
             </div>
 
@@ -133,7 +115,7 @@ export function TutorialModal({
                 <Play size={12} />
               </span>
               <div className="guide-text">
-                <strong>4. Kazananı çek.</strong> Kazanan, çark dönmeye
+                <strong>2. Kazananı çek.</strong> Kazanan, çark dönmeye
                 başlamadan önce tamamen rastgele seçilir. İstersen önce üstteki{" "}
                 <Film size={12} style={{ verticalAlign: -1 }} />{" "}
                 <strong>Kayıt Modu</strong>&apos;nu aç: yan panel gizlenir,
@@ -146,12 +128,12 @@ export function TutorialModal({
                 <UserCheck size={12} />
               </span>
               <div className="guide-text">
-                <strong>5. Şartları onayla.</strong> Kazanan penceresinde{" "}
-                <strong>Profili Aç</strong> ile seni takip ediyor mu,{" "}
-                <strong>Gönderiyi Aç</strong> ile beğenmiş mi bak. İkisi de
-                tamamsa <strong>Onayla</strong>; değilse{" "}
-                <strong>Şart Eksik → Yeniden Çevir</strong> ile yeni kazanan
-                çek.
+                <strong>3. Beğeni ve takibi kontrol et.</strong> Kazanan
+                penceresinde <strong>Profili Aç</strong> ile seni takip ediyor
+                mu, <strong>Gönderiyi Aç</strong> ile beğenmiş mi bak. Tamamsa{" "}
+                <strong>Onayla</strong>; değilse{" "}
+                <strong>Şart Eksik → Yeniden Çevir</strong>. Sadece kazananı
+                kontrol edersin, herkesi değil.
               </div>
             </div>
           </div>
@@ -166,15 +148,9 @@ export function TutorialModal({
                 aykırı yollarla toplar.
               </span>
               <span className="notice__hint">
-                Linki yapıştırınca yorumların kopyalamadan, otomatik gelmesini
-                istersen bir kerelik ücretsiz kurulum gerekir:{" "}
-                <button
-                  type="button"
-                  className="link-btn"
-                  onClick={onOpenApiSettings}
-                >
-                  <Settings size={12} /> Ayarlar → Instagram API
-                </button>
+                Hesabı bağlamadan da kopyala-yapıştır ile kullanabilirsin
+                (ana ekranda &quot;Bağlamadan devam et&quot;), ama Instagram
+                yorumları parça parça yüklediği için bazıları eksik kalabilir.
               </span>
             </div>
           </div>
@@ -182,11 +158,18 @@ export function TutorialModal({
           <div className="tutorial-cta">
             <button
               type="button"
-              className="btn btn--primary"
+              className="btn btn--secondary"
               onClick={onGoToPaste}
             >
-              <ExternalLink size={16} />
-              Anladım, başlayalım
+              Kapat
+            </button>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={onOpenApiSettings}
+            >
+              <Settings size={16} />
+              Hesabımı Bağla
             </button>
           </div>
         </div>
