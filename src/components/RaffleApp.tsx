@@ -4,13 +4,12 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
-  ClipboardPaste,
   Copy,
   Download,
+  ExternalLink,
   FileSpreadsheet,
   Film,
   HelpCircle,
-  Link2,
   Minimize2,
   Play,
   RotateCcw,
@@ -28,6 +27,7 @@ import { RaffleWheel } from "@/components/RaffleWheel";
 import { ConfettiCanvas } from "@/components/ConfettiCanvas";
 import { WinnerModal } from "@/components/WinnerModal";
 import { TutorialModal } from "@/components/TutorialModal";
+import { HelpTip } from "@/components/HelpTip";
 import {
   SettingsModal,
   type ApiStatus,
@@ -35,11 +35,12 @@ import {
 } from "@/components/SettingsModal";
 import {
   dedupeParticipants,
+  extractInstagramShortcode,
   makeId,
   parseCsvComments,
   parseJsonComments,
-  parsePastedComments,
 } from "@/lib/commentParser";
+import { isInstagramLink, parseSmartPaste } from "@/lib/instagramPaste";
 import { playRejectSound, playWinSound } from "@/lib/sound";
 import type {
   FetchCommentsResponse,
@@ -48,7 +49,8 @@ import type {
 } from "@/types/raffle";
 import packageJson from "../../package.json";
 
-type ImportTab = "link" | "paste" | "file";
+const HOST_HANDLE_KEY = "gwf-raffle-host-handle";
+const TUTORIAL_SEEN_KEY = "gwf-raffle-tutorial-seen";
 
 interface NoticeState {
   type: "info" | "warn" | "success" | "error";
@@ -73,12 +75,14 @@ export function RaffleApp() {
   const [showTutorial, setShowTutorial] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
 
-  const [importTab, setImportTab] = useState<ImportTab>("link");
+  const [showFileUpload, setShowFileUpload] = useState(false);
+  const [hostHandle, setHostHandle] = useState("");
   const [igUrl, setIgUrl] = useState("");
   const [activePostUrl, setActivePostUrl] = useState("");
   const [pasteText, setPasteText] = useState("");
   const [isFetching, setIsFetching] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [postOpened, setPostOpened] = useState(false);
   const [notice, setNotice] = useState<NoticeState | null>(null);
   const [apiStatus, setApiStatus] = useState<ApiStatus>({
     configured: false,
@@ -113,11 +117,62 @@ export function RaffleApp() {
 
   useEffect(() => {
     checkApiStatus();
+    try {
+      const saved = window.localStorage.getItem(HOST_HANDLE_KEY);
+      if (saved) setHostHandle(saved);
+      // First visit: show the short "how to" guide once
+      if (!window.localStorage.getItem(TUTORIAL_SEEN_KEY)) {
+        setShowTutorial(true);
+        window.localStorage.setItem(TUTORIAL_SEEN_KEY, "1");
+      }
+    } catch {
+      /* storage unavailable */
+    }
   }, []);
 
+  const updateHostHandle = (value: string) => {
+    const clean = value.trim().replace(/^@+/, "").toLowerCase();
+    setHostHandle(clean);
+    try {
+      window.localStorage.setItem(HOST_HANDLE_KEY, clean);
+    } catch {
+      /* storage unavailable */
+    }
+  };
+
   const pool = useMemo(() => {
-    return dedupeByUser ? dedupeParticipants(participants) : participants;
-  }, [participants, dedupeByUser]);
+    const host = hostHandle.toLowerCase();
+    const withoutHost = host
+      ? participants.filter((p) => p.username.toLowerCase() !== host)
+      : participants;
+    return dedupeByUser ? dedupeParticipants(withoutHost) : withoutHost;
+  }, [participants, dedupeByUser, hostHandle]);
+
+  const currentStep: 1 | 2 | 3 | 4 = pendingWinner
+    ? 4
+    : pool.length === 0
+    ? 1
+    : winners.length === 0
+    ? 2
+    : 3;
+
+  const linkIsValid = Boolean(extractInstagramShortcode(igUrl));
+
+  const handleOpenPost = () => {
+    const url = igUrl.trim();
+    if (!linkIsValid) {
+      setNotice({
+        type: "error",
+        message: "Bu bir Instagram gönderi linki değil.",
+        hint: "Örnek: https://www.instagram.com/p/ABC123/ — Instagram'da gönderinin altındaki ‘Paylaş → Linki kopyala’ ile alabilirsin.",
+      });
+      return;
+    }
+    setActivePostUrl(url);
+    setPostOpened(true);
+    setNotice(null);
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
 
   const handleFetchFromLink = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,6 +222,7 @@ export function RaffleApp() {
           message: data.message,
           hint: data.hint,
         });
+        setPostOpened(true);
       } else {
         setNotice({
           type: "error",
@@ -184,29 +240,53 @@ export function RaffleApp() {
     }
   };
 
-  const handleImportPaste = (mode: "replace" | "append") => {
-    const parsed = parsePastedComments(pasteText);
-    if (parsed.length === 0) {
+  const importText = (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) {
       setNotice({
         type: "error",
-        message: "Geçerli kullanıcı / yorum bulunamadı.",
-        hint: "Her satıra @kullanici yorum yazabilirsiniz.",
+        message: "Kutu boş. Önce Instagram'dan kopyaladığın metni yapıştır.",
       });
       return;
     }
 
-    if (mode === "replace") {
-      setParticipants(parsed);
-      setWinners([]);
-    } else {
-      setParticipants((prev) => [...prev, ...parsed]);
+    // Someone pasted only the link into the big box
+    if (isInstagramLink(trimmed) && trimmed.split(/\s+/).length === 1) {
+      setIgUrl(trimmed);
+      setPasteText("");
+      setNotice({
+        type: "info",
+        message: "Bu bir link. Linki yukarıdaki kutuya taşıdım.",
+        hint: "Şimdi ‘Gönderiyi Aç’a bas, açılan sayfadaki her şeyi kopyalayıp bu kutuya yapıştır.",
+      });
+      return;
     }
+
+    const result = parseSmartPaste(trimmed);
+    if (result.participants.length === 0) {
+      setNotice({
+        type: "error",
+        message: "Metinde yorum yapan kimse bulunamadı.",
+        hint: "Instagram'da gönderiyi bilgisayarda açıp Ctrl+A, Ctrl+C yaptığından ve yorumların sayfada göründüğünden emin ol. Ya da her satıra bir @kullanıcı yaz.",
+      });
+      return;
+    }
+
+    setParticipants(result.participants);
+    setWinners([]);
     setPasteText("");
+    const unique = dedupeParticipants(result.participants).length;
     setNotice({
       type: "success",
-      message: `${parsed.length} kişi havuza ${
-        mode === "replace" ? "eklendi" : "dahil edildi"
-      }.`,
+      message: `${unique} kişi bulundu ve çarka eklendi.`,
+      hint:
+        result.mode === "instagram"
+          ? `Instagram sayfası tanındı; menü, açıklama ve yorumlarda etiketlenen kişiler sayılmadı.${
+              result.detectedOwner
+                ? ` Gönderi sahibi @${result.detectedOwner} çekilişe dahil edilmedi.`
+                : ""
+            } Aşağıdaki listeyi bir kontrol et.`
+          : "Aşağıdaki listeyi kontrol et; yanlış biri varsa ✕ ile çıkar.",
     });
   };
 
@@ -426,6 +506,7 @@ export function RaffleApp() {
               className={`btn ${
                 recordingMode ? "btn--primary" : "btn--secondary"
               }`}
+              title="Kayıt Modu: soldaki paneli gizler, ekranda sadece çark kalır. Ekran kaydı / canlı yayın için."
               onClick={() => setRecordingMode((v) => !v)}
             >
               {recordingMode ? (
@@ -453,142 +534,202 @@ export function RaffleApp() {
           </div>
         </header>
 
+        {!recordingMode && (
+          <nav className="stepper" aria-label="Çekiliş adımları">
+            {[
+              { n: 1, t: "Katılımcıları ekle", d: "Link → kopyala → yapıştır" },
+              { n: 2, t: "Listeyi kontrol et", d: "Yanlış varsa çıkar" },
+              { n: 3, t: "Kazananı çek", d: "Çark dönsün" },
+              { n: 4, t: "Şartları onayla", d: "Beğeni + takip kontrolü" },
+            ].map((step) => (
+              <div
+                key={step.n}
+                className={`stepper__item ${
+                  currentStep === step.n ? "stepper__item--active" : ""
+                } ${currentStep > step.n ? "stepper__item--done" : ""}`}
+                aria-current={currentStep === step.n ? "step" : undefined}
+              >
+                <span className="stepper__num">
+                  {currentStep > step.n ? "✓" : step.n}
+                </span>
+                <span className="stepper__text">
+                  <strong>{step.t}</strong>
+                  <span>{step.d}</span>
+                </span>
+              </div>
+            ))}
+          </nav>
+        )}
+
         {/* Simple 2-column layout: Step 1 (Input) -> Step 2 (Wheel) */}
         <main className="workspace-grid">
           <aside className="sidebar" aria-label="Adım 1: Yorumları yükle">
             <section className="panel panel-section">
               <div className="step-head">
                 <span className="step-num">1</span>
-                <h2 className="section-title">Yorumları Yükle</h2>
+                <h2 className="section-title">Katılımcıları Ekle</h2>
                 <span className="count-tag">{pool.length} kişi</span>
               </div>
 
-              {/* Compact 3-tab source switcher */}
-              <div className="tabs" role="tablist">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={importTab === "link"}
-                  className={`tab-btn ${
-                    importTab === "link" ? "tab-btn--active" : ""
-                  }`}
-                  onClick={() => {
-                    setImportTab("link");
-                    setNotice(null);
+              {/* A) Post link */}
+              <label className="flow-label" htmlFor="ig-url-input">
+                <span className="flow-label__letter">A</span>
+                Instagram gönderi linkini yapıştır
+                <HelpTip title="Link nereden alınır?">
+                  Instagram&apos;da gönderinin altındaki <strong>Paylaş</strong>{" "}
+                  (kâğıt uçak) simgesine bas → <strong>Linki kopyala</strong>.
+                  Sonra buraya tıklayıp <kbd>Ctrl+V</kbd> yap.
+                </HelpTip>
+              </label>
+              <form
+                className="input-with-btn"
+                onSubmit={(e) => {
+                  if (apiStatus.configured) {
+                    handleFetchFromLink(e);
+                  } else {
+                    e.preventDefault();
+                    handleOpenPost();
+                  }
+                }}
+              >
+                <input
+                  id="ig-url-input"
+                  type="url"
+                  className="input"
+                  placeholder="https://www.instagram.com/p/..."
+                  value={igUrl}
+                  onChange={(e) => {
+                    setIgUrl(e.target.value);
+                    setPostOpened(false);
                   }}
-                >
-                  <Link2 size={14} />
-                  Link
-                </button>
+                />
                 <button
-                  type="button"
-                  role="tab"
-                  aria-selected={importTab === "paste"}
-                  className={`tab-btn ${
-                    importTab === "paste" ? "tab-btn--active" : ""
-                  }`}
-                  onClick={() => {
-                    setImportTab("paste");
-                    setNotice(null);
-                  }}
+                  type="submit"
+                  className="btn btn--primary btn--sm"
+                  disabled={isFetching || !igUrl.trim()}
                 >
-                  <ClipboardPaste size={14} />
-                  Yapıştır
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={importTab === "file"}
-                  className={`tab-btn ${
-                    importTab === "file" ? "tab-btn--active" : ""
-                  }`}
-                  onClick={() => {
-                    setImportTab("file");
-                    setNotice(null);
-                  }}
-                >
-                  <FileSpreadsheet size={14} />
-                  Dosya
-                </button>
-              </div>
-
-              {importTab === "link" && (
-                <form onSubmit={handleFetchFromLink}>
-                  <div className="input-with-btn">
-                    <input
-                      id="ig-url-input"
-                      type="url"
-                      className="input"
-                      placeholder="https://www.instagram.com/p/..."
-                      value={igUrl}
-                      onChange={(e) => setIgUrl(e.target.value)}
-                    />
-                    <button
-                      type="submit"
-                      className="btn btn--primary btn--sm"
-                      disabled={isFetching}
-                    >
-                      {isFetching ? "..." : "Çek"}
-                    </button>
-                  </div>
-
-                  {apiStatus.checked && !apiStatus.configured && (
-                    <p className="link-hint">
-                      Linkle otomatik çekme kurulu değil. Yorumları{" "}
-                      <button
-                        type="button"
-                        className="link-btn"
-                        onClick={() => {
-                          setImportTab("paste");
-                          setNotice(null);
-                        }}
-                      >
-                        Yapıştır
-                      </button>{" "}
-                      ile ekleyebilir ya da{" "}
-                      <button
-                        type="button"
-                        className="link-btn"
-                        onClick={() => setSettingsTab("api")}
-                      >
-                        <Settings size={12} /> Ayarlar
-                      </button>
-                      ’dan kurabilirsin.
-                    </p>
+                  {apiStatus.configured ? (
+                    isFetching ? (
+                      "..."
+                    ) : (
+                      "Yorumları Çek"
+                    )
+                  ) : (
+                    <>
+                      Gönderiyi Aç <ExternalLink size={13} />
+                    </>
                   )}
-                </form>
+                </button>
+              </form>
+
+              {/* B) Copy everything from Instagram, paste here */}
+              {!apiStatus.configured && (
+                <ol
+                  className={`howto-steps ${
+                    postOpened ? "howto-steps--active" : ""
+                  }`}
+                >
+                  <li>
+                    Açılan Instagram sayfasında yorumların{" "}
+                    <strong>hepsi görünene kadar</strong> aşağı kaydır (varsa{" "}
+                    <strong>⊕</strong> simgesine bas).
+                  </li>
+                  <li>
+                    Sayfada boş bir yere tıkla, <kbd>Ctrl</kbd>+<kbd>A</kbd>{" "}
+                    (her şeyi seç), sonra <kbd>Ctrl</kbd>+<kbd>C</kbd>{" "}
+                    (kopyala).
+                    <span className="howto-steps__mac">
+                      Mac&apos;te: <kbd>⌘</kbd>+<kbd>A</kbd>, <kbd>⌘</kbd>+
+                      <kbd>C</kbd>
+                    </span>
+                  </li>
+                  <li>
+                    Bu sekmeye geri dön ve aşağıdaki kutuya{" "}
+                    <kbd>Ctrl</kbd>+<kbd>V</kbd> ile yapıştır. Gerisini site
+                    halleder.
+                  </li>
+                </ol>
               )}
 
-              {importTab === "paste" && (
-                <div>
-                  <textarea
-                    id="paste-textarea"
-                    className="textarea"
-                    placeholder={"@kullanici yorum metni\n@diger_kisi katıldım"}
-                    value={pasteText}
-                    onChange={(e) => setPasteText(e.target.value)}
-                  />
-                  <div className="field-row" style={{ marginTop: 10 }}>
-                    <button
-                      type="button"
-                      className="btn btn--secondary btn--sm"
-                      onClick={() => handleImportPaste("append")}
-                    >
-                      Üstüne Ekle
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn--felt btn--sm"
-                      onClick={() => handleImportPaste("replace")}
-                    >
-                      Listeyi Değiştir
-                    </button>
+              <label className="flow-label" htmlFor="paste-textarea">
+                <span className="flow-label__letter">B</span>
+                Kopyaladığını buraya yapıştır
+                <HelpTip title="Ne yapıştırılır?">
+                  Instagram sayfasının <strong>tamamını</strong>{" "}
+                  yapıştırabilirsin; menüler, açıklama, tarih, &quot;Yanıtla&quot;
+                  yazıları otomatik ayıklanır, sadece yorum yapanlar kalır.
+                  Yorumlarda etiketlenen arkadaşlar katılımcı sayılmaz.
+                  <br />
+                  Elinde hazır liste varsa her satıra bir{" "}
+                  <code>@kullanıcı</code> da yazabilirsin.
+                </HelpTip>
+              </label>
+              <textarea
+                id="paste-textarea"
+                className="textarea"
+                placeholder={
+                  "Buraya tıkla ve Ctrl+V yap.\n\nYa da her satıra bir kişi yaz:\n@kullanici1\n@kullanici2"
+                }
+                value={pasteText}
+                onChange={(e) => setPasteText(e.target.value)}
+                onPaste={(e) => {
+                  const text = e.clipboardData.getData("text");
+                  if (
+                    text &&
+                    (text.split(/\r?\n/).length > 2 ||
+                      isInstagramLink(text.trim()))
+                  ) {
+                    e.preventDefault();
+                    importText(text);
+                  }
+                }}
+              />
+              {pasteText.trim() && (
+                <button
+                  type="button"
+                  className="btn btn--felt btn--sm"
+                  style={{ width: "100%", marginTop: 8 }}
+                  onClick={() => importText(pasteText)}
+                >
+                  Listeyi Çarka Ekle
+                </button>
+              )}
+
+              {notice && (
+                <div className={`notice notice--${notice.type}`} role="status">
+                  {notice.type === "success" ? (
+                    <CheckCircle2 size={15} />
+                  ) : (
+                    <AlertCircle size={15} />
+                  )}
+                  <div>
+                    <span>{notice.message}</span>
+                    {notice.hint && (
+                      <span className="notice__hint">{notice.hint}</span>
+                    )}
                   </div>
                 </div>
               )}
 
-              {importTab === "file" && (
-                <div>
+              <p className="small-note">
+                💻 Bu adımı <strong>bilgisayardan</strong> yap: Instagram&apos;ın
+                telefon uygulaması yorumları kopyalamaya izin vermez.
+              </p>
+
+              {/* Secondary: file upload */}
+              <button
+                type="button"
+                className="link-btn small-note"
+                onClick={() => setShowFileUpload((v) => !v)}
+              >
+                <FileSpreadsheet size={12} />
+                {showFileUpload
+                  ? "Dosya yüklemeyi gizle"
+                  : "Elinde CSV / JSON dosyası mı var? Dosyadan yükle"}
+              </button>
+
+              {showFileUpload && (
+                <div style={{ marginTop: 8 }}>
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -618,38 +759,24 @@ export function RaffleApp() {
                     <Upload size={20} color="#ff943d" />
                     <span className="dropzone__title">CSV veya JSON seç</span>
                     <span className="dropzone__sub">
-                      username, comment sütunları okunur
+                      Yorum dışa aktarma sitelerinden indirdiğin dosya
                     </span>
                   </div>
                 </div>
               )}
-
-              {notice && (
-                <div className={`notice notice--${notice.type}`} role="status">
-                  {notice.type === "success" ? (
-                    <CheckCircle2 size={15} />
-                  ) : (
-                    <AlertCircle size={15} />
-                  )}
-                  <div>
-                    <span>{notice.message}</span>
-                    {notice.hint && (
-                      <span className="notice__hint">{notice.hint}</span>
-                    )}
-                  </div>
-                </div>
-              )}
-
             </section>
 
             {/* Participant list only shown when non-empty */}
             {pool.length > 0 && (
               <section className="panel panel-section">
                 <div className="section-header">
-                  <h2 className="section-title">
-                    <Users size={16} color="#22c55e" />
-                    Katılımcılar ({pool.length})
-                  </h2>
+                  <div className="step-head" style={{ marginBottom: 0 }}>
+                    <span className="step-num">2</span>
+                    <h2 className="section-title">
+                      <Users size={16} color="#22c55e" />
+                      Listeyi Kontrol Et ({pool.length})
+                    </h2>
+                  </div>
                   <button
                     type="button"
                     className="btn btn--danger btn--sm"
@@ -660,6 +787,11 @@ export function RaffleApp() {
                   </button>
                 </div>
 
+                <p className="small-note" style={{ marginTop: 0 }}>
+                  Yanlış eklenen biri (ör. kendi hesabın) varsa yanındaki{" "}
+                  <strong>✕</strong> ile çıkar. Hazırsan sağdaki{" "}
+                  <strong>Kazananı Çek</strong>&apos;e bas.
+                </p>
                 <div className="participant-list">
                   {pool.map((p) => (
                     <div key={p.id} className="participant-item">
@@ -805,6 +937,16 @@ export function RaffleApp() {
               </button>
             </div>
 
+            {!recordingMode && (
+              <p className="stage-hint">
+                {pool.length === 0
+                  ? "👈 Çark boş. Önce soldaki 1. adımdan katılımcıları ekle."
+                  : winners.length === 0
+                  ? `${pool.length} kişi hazır. “Kazananı Çek”e bas; kazanan tamamen rastgele seçilir.`
+                  : "Gerekirse “Yedek Çek” ile yedek kazanan belirle. Sonuçlar solda listelenir."}
+              </p>
+            )}
+
             {validWinners.length > 0 && (
               <div className="stage-winners-inline">
                 {validWinners.slice(0, 5).map((w) => (
@@ -844,7 +986,7 @@ export function RaffleApp() {
           winner={pendingWinner}
           drawType={drawType}
           prize={prize}
-          postUrl={activePostUrl || undefined}
+          postUrl={activePostUrl || (linkIsValid ? igUrl.trim() : undefined)}
           onConfirm={handleConfirmWinner}
           onRejectAndRespin={handleRejectAndRespin}
           onClose={() => setPendingWinner(null)}
@@ -854,9 +996,9 @@ export function RaffleApp() {
       {showTutorial && (
         <TutorialModal
           onClose={() => setShowTutorial(false)}
-          onSelectTab={(tab) => {
-            setImportTab(tab);
-            setNotice(null);
+          onGoToPaste={() => {
+            setShowTutorial(false);
+            document.getElementById("ig-url-input")?.focus();
           }}
           onOpenApiSettings={() => {
             setShowTutorial(false);
@@ -879,6 +1021,8 @@ export function RaffleApp() {
           onRemoveWinnerChange={setRemoveWinnerFromPool}
           soundEnabled={soundEnabled}
           onSoundChange={setSoundEnabled}
+          hostHandle={hostHandle}
+          onHostHandleChange={updateHostHandle}
           apiStatus={apiStatus}
           onRecheckApi={checkApiStatus}
         />

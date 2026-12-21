@@ -35,6 +35,8 @@ interface SettingsModalProps {
   onRemoveWinnerChange: (v: boolean) => void;
   soundEnabled: boolean;
   onSoundChange: (v: boolean) => void;
+  hostHandle: string;
+  onHostHandleChange: (v: string) => void;
 
   apiStatus: ApiStatus;
   onRecheckApi: () => void;
@@ -57,6 +59,8 @@ export function SettingsModal({
   onRemoveWinnerChange,
   soundEnabled,
   onSoundChange,
+  hostHandle,
+  onHostHandleChange,
   apiStatus,
   onRecheckApi,
 }: SettingsModalProps) {
@@ -163,6 +167,26 @@ export function SettingsModal({
                 className="input"
                 value={prize}
                 onChange={(e) => onPrizeChange(e.target.value)}
+              />
+            </div>
+
+            <div className="field">
+              <label className="label label--help" htmlFor="host-handle-input">
+                Senin Instagram hesabın
+                <HelpTip title="Neden soruluyor?">
+                  Çekilişi yapan hesap (ör. oyunun sayfası) kendi gönderisine
+                  yorum yazdıysa çarka girmesin diye. Buraya yazdığın hesap
+                  her zaman çekilişin dışında tutulur. Bu tarayıcıda
+                  hatırlanır.
+                </HelpTip>
+              </label>
+              <input
+                id="host-handle-input"
+                type="text"
+                className="input"
+                placeholder="@hesabin"
+                value={hostHandle ? `@${hostHandle}` : ""}
+                onChange={(e) => onHostHandleChange(e.target.value)}
               />
             </div>
 

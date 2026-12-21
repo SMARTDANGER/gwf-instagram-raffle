@@ -8,11 +8,13 @@
 - **Yalın Şartlar (Etiket Yok):** Sadece **Yorum**, **Beğeni** ve **Takip** şartlarını kontrol etmeye odaklı hızlı kazanan doğrulama ekranı.
 - **Kayıt Modu (Ekran Kaydı İçin):** Yan paneli gizleyerek çarkı, oyun logosunu ve kazananları tam ekran sahnede gösterir.
 - **Gerçek Ses Efektleri & Konfeti:** Web Audio API ile sıfır dış dosya bağımlılığı olan çark çivi sesi (hız azaldıkça yavaşlar) ve kazanan fanfarı.
-- **Esnek Yorum Aktarımı:**
-  1. **Link (Resmi Meta Graph API):** Vercel'de `IG_ACCESS_TOKEN` ve `IG_USER_ID` tanımlandığında kendi Business/Creator gönderinizdeki yorumları otomatik çeker.
-  2. **Yapıştır:** `@kullanıcı yorum` veya `kullanıcı: yorum` formatındaki listeleri anında ayrıştırır.
-  3. **CSV / JSON:** ExportComments, IGExport veya özel JSON dosyalarını sürükle-bırak ile yükler.
-  4. **Örnek Veri:** Tek tıkla 18 Türkçe oyuncu yorumuyla test ve kayıt provası.
+- **Adım Adım Akış (kurulum yok, ücretsiz):**
+  1. Gönderi linkini yapıştır → **Gönderiyi Aç**.
+  2. Açılan Instagram sayfasında `Ctrl+A`, `Ctrl+C`.
+  3. Siteye dön, kutuya `Ctrl+V`. Menü, açıklama, tarih, "Yanıtla" yazıları ve yorumlarda etiketlenen kişiler otomatik ayıklanır; gönderi sahibi çekilişe dahil edilmez.
+  4. Çarkı çevir, kazananın beğeni ve takibini kazanan penceresinden kontrol edip onayla.
+- **İsteğe Bağlı Otomatik Çekme:** Vercel'de `IG_ACCESS_TOKEN` ve `IG_USER_ID` tanımlıysa linkten yorumlar resmi Meta Graph API ile gelir. Kurulum rehberi sitede **⚙ Ayarlar → Instagram API** içindedir.
+- **CSV / JSON:** Yorum dışa aktarma sitelerinden indirilen dosyalar da yüklenebilir.
 - **Adil Seçim:** `crypto.getRandomValues` ile tarayıcıda kriptografik olarak rastgele kazanan seçimi.
 - **Yedek Çekme & Dışa Aktarma:** Kazananı havuzdan çıkarma, şartı eksik çıkanı eleyip otomatik yeniden çevirme, sonuçları panoya kopyalama ve CSV indirme.
 

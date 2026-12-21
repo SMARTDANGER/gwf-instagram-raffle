@@ -74,9 +74,18 @@ export function WinnerModal({
         <div className="winner-comment-box">“{winner.comment}”</div>
 
         <div className="verify-box">
-          <div className="verify-title">
-            Şart Kontrolü (Beğeni &amp; Takip manuel onaylanır)
-          </div>
+          <div className="verify-title">Şart Kontrolü</div>
+          <p className="verify-help">
+            Aşağıdaki <strong>Profili Aç</strong> ile seni takip ediyor mu,{" "}
+            {postUrl ? (
+              <>
+                <strong>Gönderiyi Aç</strong> → beğenenler listesinde
+              </>
+            ) : (
+              "gönderinin beğenenler listesinde"
+            )}{" "}
+            beğenmiş mi bak. Tamamsa kutulara tıklayıp işaretle.
+          </p>
 
           <div className="verify-item verify-item--checked verify-item--auto">
             <span className="verify-item__left">
